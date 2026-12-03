@@ -267,6 +267,11 @@ export default class CiteprocProvider extends ProviderContract {
     return db.bibtexAttachments[id] ?? false
   }
 
+  public getLoadedItem (database: string, id: string): CSLItem|undefined {
+    const items = this.databases.get(database === CITEPROC_MAIN_DB ? this.mainLibrary : database)?.cslData
+    return items !== undefined && Object.hasOwn(items, id) ? items[id] : undefined
+  }
+
   public async boot (): Promise<void> {
     this._logger.verbose('Citeproc provider booting up ...')
     this.mainLibrary = this._config.get().export.cslLibrary

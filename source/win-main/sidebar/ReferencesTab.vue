@@ -3,7 +3,7 @@
     <!-- References -->
     <h1>
       {{ referencesLabel }}
-      <small v-if="bibliography !== undefined && bibliography[1].length > 0" class="word-count">
+      <small v-if="references.length > 0" class="word-count">
         {{ wordCountLabel }}
       </small>
     </h1>
@@ -48,7 +48,7 @@ const documentTreeStore = useDocumentTreeStore()
 
 const windowStateStore = useWindowStateStore()
 
-const bibliography = ref<[BibliographyOptions, string[]]|undefined>(undefined)
+const bibliography = ref<{ database: string, result: [BibliographyOptions, string[]] }|undefined>(undefined)
 let bibliographyRequest = 0
 
 const referencesLabel = trans('References')
@@ -60,7 +60,7 @@ const references = computed(() => {
   if (bibliography.value === undefined) {
     return []
   }
-  const [ options, entries ] = bibliography.value
+  const [ options, entries ] = bibliography.value.result
   return entries.map((html, index) => ({
     html: sanitizeHTML(html),
     citekeys: [...new Set(options.entry_ids[index])]
@@ -68,7 +68,11 @@ const references = computed(() => {
 })
 
 function openInZotero (citekey: string): void {
-  ipcRenderer.invoke('application', { command: 'open-in-zotero', payload: { citekey } })
+  if (bibliography.value === undefined) {
+    return
+  }
+  const { database } = bibliography.value
+  ipcRenderer.invoke('application', { command: 'open-in-zotero', payload: { citekey, database } })
     .catch((err: unknown) => console.error(err))
 }
 
@@ -80,7 +84,7 @@ const approximateWordCount = computed(() => {
     return 0
   }
 
-  return bibliography.value[1].map(x => x.split(/\s+/g).length).reduce((p, c) => p + c, 0)
+  return bibliography.value.result[1].map(x => x.split(/\s+/g).length).reduce((p, c) => p + c, 0)
 })
 
 const wordCountLabel = computed(() => trans('circa %s words', localiseNumber(approximateWordCount.value)))
@@ -150,16 +154,17 @@ async function updateBibliography (): Promise<void> {
     keys.push(...nocite)
   }
 
-  const result = await ipcRenderer.invoke('citeproc-provider', {
+  const database = getRendererBibliography(descriptor, windowStateStore.quartoProject)
+  const result: [BibliographyOptions, string[]]|undefined = await ipcRenderer.invoke('citeproc-provider', {
     command: 'get-bibliography',
     payload: {
-      database: getRendererBibliography(descriptor, windowStateStore.quartoProject),
+      database,
       citations: [...new Set(keys)]
     }
   } as CiteprocProviderIPCAPI)
   // A newer refresh can come from saving the same file or changing its library.
   if (request === bibliographyRequest) {
-    bibliography.value = result
+    bibliography.value = result === undefined ? undefined : { database, result }
   }
 }
 </script>
