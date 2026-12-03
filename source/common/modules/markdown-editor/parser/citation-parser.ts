@@ -21,6 +21,7 @@ import { syntaxTree } from '@codemirror/language'
 import { type EditorState } from '@codemirror/state'
 import { type SyntaxNode } from '@lezer/common'
 import { type InlineParser, type Element as MDElement } from '@lezer/markdown'
+import { nodeAtPos } from '../util/node-in-selection'
 
 // See https://github.com/bwiernik/schema/blob/ff67ae11347a4fb444ef839d96549540e9516cc1/schemas/input/csl-citation.json#L144 ff
 export type CSL_LOCATOR_TERM = 'article-locator' | 'book' | 'canon' | 'chapter'
@@ -309,6 +310,28 @@ export function nodeToCiteItem (node: SyntaxNode, markdown: string): Citation {
     source: markdown.slice(node.from, node.to),
     composite, items
   }
+}
+
+/** Finds the citation key for the part of a citation containing the main cursor. */
+export function citekeyAtCursor (state: EditorState): string|undefined {
+  const position = state.selection.main.head
+  const tree = syntaxTree(state)
+  const citation = nodeAtPos(position, tree, [NODES.CITATION], 1) ??
+    nodeAtPos(position, tree, [NODES.CITATION], -1)
+  let citekey: string|undefined
+
+  for (let part = citation?.firstChild; part != null; part = part.nextSibling) {
+    if (part.name === NODES.KEY) {
+      citekey = state.sliceDoc(part.from, part.to)
+    } else if (part.name === NODES.MARK && state.sliceDoc(part.from, part.to) === ';') {
+      if (position <= part.from) {
+        break
+      }
+      citekey = undefined
+    }
+  }
+
+  return citekey
 }
 
 /**

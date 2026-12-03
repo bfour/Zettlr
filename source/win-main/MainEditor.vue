@@ -66,6 +66,7 @@ import type { FileContentSearchResult } from 'source/app/service-providers/searc
 import type { CustomEditorShortcut } from 'source/common/modules/markdown-editor/keymaps/shortcuts'
 import { quartoSectionsField, quartoSectionsUpdate } from '@common/modules/markdown-editor/plugins/quarto-sections'
 import { getCitationPrefix, insertCitation } from '@common/modules/markdown-editor/autocomplete/citations'
+import { citekeyAtCursor } from '@common/modules/markdown-editor/parser/citation-parser'
 import { markdownToAST, extractMarkdownCitekeys } from '@common/modules/markdown-utils'
 import { getRendererBibliography, collectWorkspaceCitekeys } from './util/workspace-citations'
 import { toCitationPickerResult, type CitationPickerResult } from './util/citation-picker'
@@ -190,6 +191,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   citationPicker.value = undefined
+  windowStateStore.citationAtCursorByLeaf.delete(props.leafId)
   if (windowStateStore.commentDraft?.leafId === props.leafId) {
     windowStateStore.commentDraft = undefined
   }
@@ -216,6 +218,7 @@ onUpdated(() => {
   const currentFilePath = currentEditor.documentPath
   if (currentFilePath !== props.activeFile?.path) {
     citationPicker.value = undefined
+    windowStateStore.citationAtCursorByLeaf.delete(props.leafId)
     // File path has changed -> unmount and remount (duplicate code from
     // onMounted and onBeforeUnmount hooks).
     props.persistentStateMap.set(currentFilePath, currentEditor.persistentState)
@@ -529,6 +532,7 @@ async function getEditorFor (doc: string): Promise<MarkdownEditor> {
   // Update the document info on corresponding events
   editor.on('loaded', () => {
     if (currentEditor === editor) {
+      updateCitationAtCursor(editor)
       updateQuartoSections()
       updateComments(editor)
       windowStateStore.activeDocumentInfo = currentEditor.documentInfo
@@ -538,8 +542,15 @@ async function getEditorFor (doc: string): Promise<MarkdownEditor> {
 
   editor.on('change', () => {
     if (currentEditor === editor) {
+      updateCitationAtCursor(editor)
       updateComments(editor)
       windowStateStore.tableOfContents = currentEditor.tableOfContents
+    }
+  })
+
+  editor.on('cursorActivity', () => {
+    if (currentEditor === editor) {
+      updateCitationAtCursor(editor)
     }
   })
 
@@ -629,6 +640,20 @@ async function loadDocument (): Promise<void> {
     }
   })
   currentEditor.projectInfo = updateProjectInfo()
+}
+
+function updateCitationAtCursor (editor: MarkdownEditor): void {
+  const { documentPath: path } = editor
+  const citekey = hasMarkdownExt(path) ? citekeyAtCursor(editor.instance.state) : undefined
+  const citations = windowStateStore.citationAtCursorByLeaf
+  if (citekey === undefined) {
+    citations.delete(props.leafId)
+  } else {
+    const previous = citations.get(props.leafId)
+    if (previous?.path !== path || previous.citekey !== citekey) {
+      citations.set(props.leafId, { path, citekey })
+    }
+  }
 }
 
 function updateComments (editor: MarkdownEditor): void {

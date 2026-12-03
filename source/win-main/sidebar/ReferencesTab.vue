@@ -7,12 +7,17 @@
         {{ wordCountLabel }}
       </small>
     </h1>
-    <div id="references-list">
+    <div id="references-list" ref="referencesList">
       <p v-if="references.length === 0">
         {{ emptyLabel }}
       </p>
       <div v-else class="csl-bib-body">
-        <div v-for="(reference, index) in references" v-bind:key="index" class="reference">
+        <div
+          v-for="(reference, index) in references"
+          v-bind:key="index"
+          class="reference"
+          v-bind:class="{ 'current-reference': reference === currentReference }"
+        >
           <!-- eslint-disable-next-line vue/no-v-html -- The bibliography entry has been sanitized. -->
           <div v-html="reference.html"></div>
           <button
@@ -36,7 +41,7 @@ import { DP_EVENTS } from '@dts/common/documents'
 import { type AnyDescriptor } from '@dts/common/fsal'
 import { onMounted, ref, computed, watch } from 'vue'
 import { type DocumentsUpdateContext } from 'source/app/service-providers/documents'
-import { useDocumentTreeStore, useWindowStateStore } from 'source/pinia'
+import { useConfigStore, useDocumentTreeStore, useWindowStateStore } from 'source/pinia'
 import type { CiteprocProviderIPCAPI } from 'source/app/service-providers/citeproc'
 import localiseNumber from 'source/common/util/localise-number'
 import { hasMarkdownExt } from 'source/common/util/file-extention-checks'
@@ -47,8 +52,10 @@ const ipcRenderer = window.ipc
 const documentTreeStore = useDocumentTreeStore()
 
 const windowStateStore = useWindowStateStore()
+const configStore = useConfigStore()
 
 const bibliography = ref<{ database: string, result: [BibliographyOptions, string[]] }|undefined>(undefined)
+const referencesList = ref<HTMLElement|null>(null)
 let bibliographyRequest = 0
 
 const referencesLabel = trans('References')
@@ -66,6 +73,25 @@ const references = computed(() => {
     citekeys: [...new Set(options.entry_ids[index])]
   }))
 })
+
+const currentReference = computed(() => {
+  const leaf = documentTreeStore.lastLeafId
+  const citation = leaf === undefined ? undefined : windowStateStore.citationAtCursorByLeaf.get(leaf)
+  if (citation !== undefined && citation.path === activeFile.value?.path) {
+    return references.value.find(reference => reference.citekeys.includes(citation.citekey))
+  }
+  return undefined
+})
+
+const referencesVisible = computed(() =>
+  configStore.config.window.sidebarVisible && configStore.config.window.currentSidebarTab === 'references'
+)
+
+watch([ currentReference, referencesVisible ], ([ reference, visible ]) => {
+  if (reference !== undefined && visible) {
+    referencesList.value?.querySelector('.current-reference')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}, { flush: 'post' })
 
 function openInZotero (citekey: string): void {
   if (bibliography.value === undefined) {
@@ -184,6 +210,13 @@ div#references-panel h1 {
 }
 
 div#references-list div.csl-bib-body {
+  .current-reference {
+    background-color: color-mix(in srgb, var(--system-accent-color, var(--c-primary)) 18%, transparent);
+    box-shadow: inset 3px 0 var(--system-accent-color, var(--c-primary));
+    border-radius: 4px;
+    scroll-margin-block: 8px;
+  }
+
   .reference button {
     margin: 0 0.4em 0.8em 1.8em;
     font-size: 80%;
