@@ -7,8 +7,26 @@
         {{ wordCountLabel }}
       </small>
     </h1>
-    <!-- eslint-disable-next-line vue/no-v-html NOTE: We can only disable this rule here since the referenceHTML will pass everything through DOMPurify -->
-    <div id="references-list" v-html="referenceHTML"></div>
+    <div id="references-list">
+      <p v-if="references.length === 0">
+        {{ emptyLabel }}
+      </p>
+      <div v-else class="csl-bib-body">
+        <div v-for="(reference, index) in references" v-bind:key="index" class="reference">
+          <!-- eslint-disable-next-line vue/no-v-html -- The bibliography entry has been sanitized. -->
+          <div v-html="reference.html"></div>
+          <button
+            v-for="citekey in reference.citekeys"
+            v-bind:key="citekey"
+            type="button"
+            v-bind:aria-label="trans('Open %s in Zotero', citekey)"
+            v-on:click="openInZotero(citekey)"
+          >
+            {{ reference.citekeys.length === 1 ? openInZoteroLabel : trans('Open %s in Zotero', citekey) }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -31,28 +49,28 @@ const documentTreeStore = useDocumentTreeStore()
 const windowStateStore = useWindowStateStore()
 
 const bibliography = ref<[BibliographyOptions, string[]]|undefined>(undefined)
+let bibliographyRequest = 0
 
 const referencesLabel = trans('References')
+const emptyLabel = trans('There are no citations in this document.')
+const openInZoteroLabel = trans('Open in Zotero')
 const activeFile = computed(() => documentTreeStore.lastLeafActiveFile)
 
-/**
- * Takes the bibliography and returns a renderable HTML representation of it
- *
- * @return  {string}  The HTML contents as a string
- */
-const referenceHTML = computed(() => {
-  if (bibliography.value === undefined || bibliography.value[1].length === 0) {
-    return sanitizeHTML(`<p>${trans('There are no citations in this document.')}</p>`)
+const references = computed(() => {
+  if (bibliography.value === undefined) {
+    return []
   }
-
-  const bibHTML = [
-    bibliography.value[0].bibstart,
-    ...bibliography.value[1],
-    bibliography.value[0].bibend
-  ].join('\n')
-
-  return sanitizeHTML(bibHTML)
+  const [ options, entries ] = bibliography.value
+  return entries.map((html, index) => ({
+    html: sanitizeHTML(html),
+    citekeys: [...new Set(options.entry_ids[index])]
+  }))
 })
+
+function openInZotero (citekey: string): void {
+  ipcRenderer.invoke('application', { command: 'open-in-zotero', payload: { citekey } })
+    .catch((err: unknown) => console.error(err))
+}
 
 // Provides an approximate word count. This can be used to, e.g., gauge how many
 // words the list of references will contain, which can be important if a there
@@ -68,6 +86,7 @@ const approximateWordCount = computed(() => {
 const wordCountLabel = computed(() => trans('circa %s words', localiseNumber(approximateWordCount.value)))
 
 watch([ activeFile, () => windowStateStore.quartoProject?.bibliography[0] ], () => {
+  bibliography.value = undefined
   updateBibliography().catch(e => console.error('Could not update bibliography', e))
 })
 
@@ -93,19 +112,21 @@ onMounted(() => {
  * active file.
  */
 async function updateBibliography (): Promise<void> {
-  if (activeFile.value === undefined) {
+  const request = ++bibliographyRequest
+  const file = activeFile.value
+  if (file === undefined || !hasMarkdownExt(file.path)) {
     bibliography.value = undefined
-    return
-  }
-
-  if (!hasMarkdownExt(activeFile.value.path)) {
     return
   }
 
   const descriptor: AnyDescriptor|undefined = await ipcRenderer.invoke('fsal', {
     command: 'get-descriptor',
-    payload: activeFile.value.path
+    payload: file.path
   })
+
+  if (request !== bibliographyRequest) {
+    return
+  }
 
   if (descriptor === undefined || descriptor.type !== 'file') {
     bibliography.value = undefined
@@ -129,13 +150,17 @@ async function updateBibliography (): Promise<void> {
     keys.push(...nocite)
   }
 
-  bibliography.value = await ipcRenderer.invoke('citeproc-provider', {
+  const result = await ipcRenderer.invoke('citeproc-provider', {
     command: 'get-bibliography',
     payload: {
       database: getRendererBibliography(descriptor, windowStateStore.quartoProject),
       citations: [...new Set(keys)]
     }
   } as CiteprocProviderIPCAPI)
+  // A newer refresh can come from saving the same file or changing its library.
+  if (request === bibliographyRequest) {
+    bibliography.value = result
+  }
 }
 </script>
 
@@ -154,10 +179,15 @@ div#references-panel h1 {
 }
 
 div#references-list div.csl-bib-body {
+  .reference button {
+    margin: 0 0.4em 0.8em 1.8em;
+    font-size: 80%;
+  }
+
   div.csl-entry {
     display: list-item;
     list-style-type: square;
-    margin: 1em 0.2em 1em 1.8em;
+    margin: 1em 0.2em 0.4em 1.8em;
     font-size: 80%;
     user-select: text;
     cursor: text;

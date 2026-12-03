@@ -37,6 +37,7 @@ import IncreasePomodoro from './increase-pomodoro'
 import LanguageTool from './language-tool'
 import OpenAttachment from './open-attachment'
 import OpenAuxWindow from './open-aux-window'
+import OpenInZotero from './open-in-zotero'
 import Print from './print'
 import QuartoProject from './quarto-project'
 import RequestMove from './request-move'
@@ -80,6 +81,7 @@ export const commands = [
   LanguageTool,
   OpenAttachment,
   OpenAuxWindow,
+  OpenInZotero,
   Print,
   QuartoProject,
   RenameTag,

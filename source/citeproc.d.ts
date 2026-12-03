@@ -165,6 +165,8 @@ interface CSLEngineOptions {
 }
 
 interface BibliographyOptions {
+  /** Citation IDs for each rendered entry, in bibliography order. */
+  entry_ids: string[][]
   /**
    * Some citation styles apply a label (either a number or an alphanumeric
    * code) to each bibliography entry, and use this label to cite bibliography
