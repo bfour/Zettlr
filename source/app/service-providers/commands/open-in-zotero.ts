@@ -12,10 +12,10 @@
  */
 
 import { shell } from 'electron'
-import ky from 'ky'
 import { trans } from '@common/i18n-main'
 import { showNativeNotification } from '@common/util/show-notification'
 import type { AppServiceContainer } from 'source/app/app-service-container'
+import { searchBetterBibTeX, searchZotero, zoteroLinkFromBibliography } from '../citeproc/util/zotero-lookup'
 import ZettlrCommand from './zettlr-command'
 
 export default class OpenInZotero extends ZettlrCommand {
@@ -30,45 +30,53 @@ export default class OpenInZotero extends ZettlrCommand {
     }
 
     const { citekey } = arg
+    const database = 'database' in arg && typeof arg.database === 'string' ? arg.database : undefined
+    const item = database === undefined ? undefined : this._app.citeproc.getLoadedItem(database, citekey)
+    const title = typeof item?.title === 'string' ? item.title.trim() : undefined
+    const directLink = zoteroLinkFromBibliography(item)
+    const matches = directLink === undefined ? await this.lookup(citekey, title) : [directLink]
+
+    if (matches === undefined) {
+      showNativeNotification(trans('Could not look up the entry. Open Zotero on this computer and enable local access in Zotero’s advanced settings.'))
+      return false
+    }
+
+    const [link] = matches
+    if (matches.length > 1) {
+      showNativeNotification(trans('Multiple Zotero entries match %s.', citekey))
+      return false
+    }
+    if (link === undefined) {
+      showNativeNotification(trans('No Zotero entry found for %s.', citekey))
+      return false
+    }
+
     try {
-      const response = await ky.post('http://127.0.0.1:23119/better-bibtex/json-rpc', {
-        json: { jsonrpc: '2.0', id: 1, method: 'item.search', params: [ citekey, '*' ] },
-        redirect: 'error',
-        timeout: 5000
-      }).json<{ result?: unknown, error?: unknown }>()
-
-      if (response?.error !== undefined || !Array.isArray(response?.result)) {
-        throw new Error('Unexpected Better BibTeX search response')
-      }
-
-      const matches = response.result.filter((item: unknown) =>
-        item !== null && typeof item === 'object' && 'citekey' in item && item.citekey === citekey
-      )
-      if (matches.length !== 1) {
-        showNativeNotification(matches.length === 0
-          ? trans('No Zotero entry found for %s.', citekey)
-          : trans('Multiple Zotero entries match %s.', citekey))
-        return false
-      }
-
-      // Better BibTeX returns Zotero's item URI as the CSL ID. Only accept
-      // Zotero item URIs and construct the desktop selection link ourselves.
-      const match: unknown = matches[0]
-      const id = match !== null && typeof match === 'object' && 'id' in match ? match.id : undefined
-      const item = typeof id === 'string'
-        ? /^https?:\/\/zotero\.org\/(?:users\/(?:[0-9]+|local\/[A-Za-z0-9]+)|groups\/([0-9]+))\/items\/([A-Z0-9]{8})$/.exec(id)
-        : null
-      if (item === null) {
-        throw new Error('Unexpected Zotero item URI')
-      }
-
-      const library = item[1] === undefined ? 'library' : `groups/${item[1]}`
-      await shell.openExternal(`zotero://select/${library}/items/${item[2]}`)
+      await shell.openExternal(link)
       return true
     } catch (error) {
-      this._app.log.error(`Could not open Zotero entry for ${citekey}`, error)
-      showNativeNotification(trans('Could not open the Zotero entry. Make sure Zotero is running with Better BibTeX installed.'))
+      this._app.log.error(`Could not open the Zotero link for ${citekey}`, error)
+      showNativeNotification(trans('Could not open the Zotero link. Check that Zotero can open zotero:// links on this computer.'))
       return false
+    }
+  }
+
+  private async lookup (citekey: string, title?: string): Promise<Array<string|undefined>|undefined> {
+    let matches: string[]|undefined
+    try {
+      matches = await searchZotero(citekey, title)
+      if (matches.length > 0) {
+        return matches
+      }
+    } catch (error) {
+      this._app.log.warning(`Zotero local API lookup failed for ${citekey}`, error)
+    }
+
+    try {
+      return await searchBetterBibTeX(citekey)
+    } catch (error) {
+      this._app.log.warning(`Better BibTeX lookup failed for ${citekey}`, error)
+      return matches
     }
   }
 }
