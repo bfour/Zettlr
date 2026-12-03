@@ -55,6 +55,7 @@ export const useWindowStateStore = defineStore('window-state', () => {
   const activeDocumentInfo = ref<undefined|DocumentInfo>(undefined)
   const quartoProject = shallowRef<QuartoProjectInfo>()
   const tableOfContents = ref<ToCEntry[]|undefined>(undefined)
+  const citationAtCursorByLeaf = shallowReactive(new Map<string, { path: string, citekey: string }>())
   const commentsByLeaf = shallowReactive(new Map<string, {
     path: string
     comments: DocumentComment[]
@@ -116,6 +117,7 @@ export const useWindowStateStore = defineStore('window-state', () => {
     distractionFreeMode,
     activeDocumentInfo,
     tableOfContents,
+    citationAtCursorByLeaf,
     quartoProject,
     commentsByLeaf,
     commentDraft,
