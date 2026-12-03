@@ -49,6 +49,7 @@ const documentTreeStore = useDocumentTreeStore()
 const windowStateStore = useWindowStateStore()
 
 const bibliography = ref<[BibliographyOptions, string[]]|undefined>(undefined)
+let bibliographyRequest = 0
 
 const referencesLabel = trans('References')
 const emptyLabel = trans('There are no citations in this document.')
@@ -111,6 +112,7 @@ onMounted(() => {
  * active file.
  */
 async function updateBibliography (): Promise<void> {
+  const request = ++bibliographyRequest
   const file = activeFile.value
   if (file === undefined || !hasMarkdownExt(file.path)) {
     bibliography.value = undefined
@@ -122,7 +124,7 @@ async function updateBibliography (): Promise<void> {
     payload: file.path
   })
 
-  if (activeFile.value !== file) {
+  if (request !== bibliographyRequest) {
     return
   }
 
@@ -155,7 +157,8 @@ async function updateBibliography (): Promise<void> {
       citations: [...new Set(keys)]
     }
   } as CiteprocProviderIPCAPI)
-  if (activeFile.value === file) {
+  // A newer refresh can come from saving the same file or changing its library.
+  if (request === bibliographyRequest) {
     bibliography.value = result
   }
 }

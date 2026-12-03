@@ -41,8 +41,8 @@ export default class OpenInZotero extends ZettlrCommand {
         throw new Error('Unexpected Better BibTeX search response')
       }
 
-      const matches = response.result.filter(item =>
-        item !== null && typeof item === 'object' && item.citekey === citekey
+      const matches = response.result.filter((item: unknown) =>
+        item !== null && typeof item === 'object' && 'citekey' in item && item.citekey === citekey
       )
       if (matches.length !== 1) {
         showNativeNotification(matches.length === 0
@@ -53,7 +53,8 @@ export default class OpenInZotero extends ZettlrCommand {
 
       // Better BibTeX returns Zotero's item URI as the CSL ID. Only accept
       // Zotero item URIs and construct the desktop selection link ourselves.
-      const id: unknown = matches[0].id
+      const match: unknown = matches[0]
+      const id = match !== null && typeof match === 'object' && 'id' in match ? match.id : undefined
       const item = typeof id === 'string'
         ? /^https?:\/\/zotero\.org\/(?:users\/(?:[0-9]+|local\/[A-Za-z0-9]+)|groups\/([0-9]+))\/items\/([A-Z0-9]{8})$/.exec(id)
         : null
