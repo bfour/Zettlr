@@ -1,5 +1,6 @@
 <template>
   <WindowChrome
+    v-bind:class="{ 'limit-column-width': limitColumnWidth }"
     v-bind:title="windowTitle"
     v-bind:titlebar="shouldShowTitlebar"
     v-bind:menubar="shouldShowMenubar"
@@ -358,6 +359,7 @@ const sidebarsBeforeDistractionfree = ref<{ fileManager: boolean, sidebar: boole
 })
 
 const sidebarVisible = computed<boolean>(() => configStore.config.window.sidebarVisible)
+const limitColumnWidth = computed(() => configStore.config.display.limitColumnWidth)
 const activeFile = computed(() => documentTreeStore.lastLeafActiveFile)
 const hasActiveMarkdownFile = computed(() => activeFile.value !== undefined && hasMarkdownExt(activeFile.value.path))
 const highlightColor = computed(() => configStore.config.editor.highlightColor ?? null)

@@ -208,6 +208,7 @@ export interface ConfigOptions {
   }
   display: {
     theme: MarkdownTheme
+    limitColumnWidth: boolean
     hideToolbarInDistractionFree: boolean
     markdownFileExtensions: boolean
     previewModeShowSyntaxWhenCursorIsAdjacent: boolean
@@ -498,6 +499,7 @@ export function getConfigTemplate (): ConfigOptions {
     },
     display: {
       theme: 'berlin', // The theme, can be berlin|frankfurt|bielefeld|karl-marx-stadt|bordeaux
+      limitColumnWidth: false,
       hideToolbarInDistractionFree: false,
       markdownFileExtensions: false,
       previewModeShowSyntaxWhenCursorIsAdjacent: true,

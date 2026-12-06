@@ -902,13 +902,7 @@ function maybeHighlightSearchResults (): void {
 
 <style lang="css">
 .main-editor-wrapper {
-  /* Editor margins left and right for all breakpoints in both fullscreen and
-  normal mode. */
-  --editor-margin-fullscreen-sm:  50px;
-  --editor-margin-fullscreen-md:   5vw;
-  --editor-margin-fullscreen-lg:  10vw;
-  --editor-margin-fullscreen-xl:  20vw;
-  --editor-margin-fullscreen-xxl: 30vw;
+  --editor-inline-padding: 50px;
   width: 100%;
   height: 100%;
   overflow-x: hidden;
@@ -918,16 +912,17 @@ function maybeHighlightSearchResults (): void {
   position: relative;
 
   .cm-editor {
-    .cm-scroller { padding: 50px 50px; }
+    .cm-scroller { padding: 50px var(--editor-inline-padding); }
     .cm-content { min-width: 0; }
   }
 
-  /* If a code file is loaded, we need to display the editor contents in monospace. */
-  &.code-file .cm-editor {
-    font-family: Inconsolata, monospace;
+  &.code-file {
+    --editor-inline-padding: 0px;
+    .cm-editor { font-family: Inconsolata, monospace; }
+  }
 
-    /* Reset the margins for code files */
-    .cm-scroller { padding: 0px; }
+  &.code-file, &.fullscreen {
+    .cm-editor .cm-scroller { padding-block: 0; }
   }
 
   &.fullscreen {
@@ -936,16 +931,12 @@ function maybeHighlightSearchResults (): void {
     position: absolute;
     z-index: 300;
     top: 0;
-
-    .cm-scroller {
-      @media(min-width: 1301px) { padding: 0 var(--editor-margin-fullscreen-xxl); }
-      @media(max-width: 1300px) { padding: 0 var(--editor-margin-fullscreen-xl); }
-      @media(max-width: 1100px) { padding: 0 var(--editor-margin-fullscreen-lg); }
-      @media(max-width: 1000px) { padding: 0 var(--editor-margin-fullscreen-md); }
-      @media(max-width:  800px) { padding: 0 var(--editor-margin-fullscreen-sm); }
-
-    }
   }
+}
+
+.limit-column-width .main-editor-wrapper .cm-editor .cm-scroller {
+  /* Center the writing column within its pane and use the available width in narrow splits. */
+  padding-inline: max(var(--editor-inline-padding), calc((100% - 80ch) / 2));
 }
 
 body.dark .main-editor-wrapper {

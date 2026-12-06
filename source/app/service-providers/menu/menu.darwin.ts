@@ -481,6 +481,15 @@ export default function getMenu (
           }
         },
         {
+          id: 'menu.limit_column_width',
+          label: trans('Limit column width'),
+          type: 'checkbox',
+          checked: config.get().display.limitColumnWidth,
+          click: function () {
+            config.set('display.limitColumnWidth', !config.get().display.limitColumnWidth)
+          }
+        },
+        {
           id: 'menu.toggle_typewriter_mode',
           label: trans('Typewriter mode'),
           accelerator: 'Cmd+Alt+T',
