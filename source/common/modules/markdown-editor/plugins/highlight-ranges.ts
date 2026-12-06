@@ -31,7 +31,8 @@ export const highlightRanges = StateField.define<DecorationSet>({
         for (const range of effect.value) {
           newDecos.push(highlightDeco.range(range.from, range.to))
         }
-        return Decoration.set(newDecos)
+        // Search results can group matches by search term instead of position.
+        return Decoration.set(newDecos, true)
       }
     }
 
