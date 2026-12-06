@@ -37,6 +37,7 @@ const RULES = {
   'editor.italicFormatting': 'required|string|in:_,*|default:_',
   'editor.readabilityAlgorithm': 'required|string|in:dale-chall,gunning-fog,coleman-liau,automated-readability|default:dale-chall',
   cslLibrary: 'optional|string|default:',
+  'display.limitColumnWidth': 'required|boolean|default:false',
   'display.imageWidth': 'required|number|min:1|max:100|default:100',
   'display.imageHeight': 'required|number|min:1|max:100|default:100',
   'watchdog.stabilityThreshold': 'optional|number|min:1|max:100000|default:1000'
