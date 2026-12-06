@@ -62,7 +62,6 @@ import { pathBasename, pathDirname, resolvePath } from '@common/util/renderer-pa
 import type { DocumentManagerIPCAPI, DocumentsUpdateContext } from 'source/app/service-providers/documents'
 import type { CiteprocProviderIPCAPI } from 'source/app/service-providers/citeproc'
 import type { ProjectInfo } from 'source/common/modules/markdown-editor/plugins/project-info-field'
-import type { FileContentSearchResult } from 'source/app/service-providers/search'
 import type { CustomEditorShortcut } from 'source/common/modules/markdown-editor/keymaps/shortcuts'
 import { quartoSectionsField, quartoSectionsUpdate } from '@common/modules/markdown-editor/plugins/quarto-sections'
 import { getCitationPrefix, insertCitation } from '@common/modules/markdown-editor/autocomplete/citations'
@@ -247,7 +246,7 @@ const citationPicker = shallowRef<{
 const useH1 = computed<boolean>(() => configStore.config.fileNameDisplay.includes('heading'))
 const useTitle = computed<boolean>(() => configStore.config.fileNameDisplay.includes('title'))
 const fontSize = computed<number>(() => configStore.config.editor.fontSize)
-const globalSearchResults = computed(() => windowStateStore.searchResults)
+const globalSearchResult = computed(() => windowStateStore.searchResults.find(result => result.file.path === props.file.path))
 const snippets = computed(() => windowStateStore.snippets)
 const tags = computed(() => tagStore.tags)
 const isMarkdown = computed(() => hasMarkdownExt(props.file.path))
@@ -504,10 +503,7 @@ watch(editorConfiguration, (newValue) => {
   currentEditor?.setOptions(newValue)
 })
 
-watch(globalSearchResults, () => {
-  // TODO: I don't like that we need a timeout here.
-  setTimeout(maybeHighlightSearchResults, 200)
-})
+watch(globalSearchResult, maybeHighlightSearchResults)
 
 watch(snippets, (newValue) => {
   currentEditor?.setCompletionDatabase('snippets', newValue)
@@ -532,6 +528,7 @@ async function getEditorFor (doc: string): Promise<MarkdownEditor> {
   // Update the document info on corresponding events
   editor.on('loaded', () => {
     if (currentEditor === editor) {
+      maybeHighlightSearchResults()
       updateCitationAtCursor(editor)
       updateQuartoSections()
       updateComments(editor)
@@ -614,8 +611,6 @@ async function loadDocument (): Promise<void> {
 
   currentEditor.setCompletionDatabase('tags', tags.value)
   currentEditor.setCompletionDatabase('snippets', snippets.value)
-
-  maybeHighlightSearchResults()
 
   const descriptor: MDFileDescriptor|CodeFileDescriptor|undefined = await ipcRenderer.invoke('fsal', { command: 'get-descriptor', payload: props.file.path })
   if (descriptor === undefined) {
@@ -865,34 +860,29 @@ async function updateFileDatabase (): Promise<void> {
 }
 
 function maybeHighlightSearchResults (): void {
-  if (currentEditor === null) {
+  if (currentEditor === null || currentEditor.documentPath !== props.file.path) {
     return
   }
 
-  const result = globalSearchResults.value.find(r => r.file.path === props.file.path)
+  const result = globalSearchResult.value
   if (result === undefined) {
     currentEditor.highlightRanges([])
     return
   }
 
-  // NOTE: We have to filter out "whole-file" results
-  const contentResults = result.result
-    .filter((res): res is FileContentSearchResult => {
-      return res.type === 'content' && res.line > -1
-    })
-
-  // Construct CodeMirror.Ranges from the results
+  const documentLength = currentEditor.instance.state.doc.length
   const rangesToHighlight = []
-  const lineCount = currentEditor.instance.state.doc.lines
-  for (const { line, ranges } of contentResults) {
-    if (line > lineCount) {
-      console.warn(`[maybeHighlightSearchResults()] Cannot highlight line ${line}: Document only has ${lineCount} lines.`)
+  for (const match of result.result) {
+    if (match.type !== 'content' || match.line < 1) {
       continue
     }
 
-    const startIdx = currentEditor.instance.state.doc.line(line).from
-    for (const { from, to } of ranges) {
-      rangesToHighlight.push(EditorSelection.range(startIdx + from, startIdx + to))
+    for (const range of match.ranges) {
+      const from = match.excerptOffset + range.from
+      const to = match.excerptOffset + range.to
+      if (from >= 0 && from < to && to <= documentLength) {
+        rangesToHighlight.push(EditorSelection.range(from, to))
+      }
     }
   }
   currentEditor.highlightRanges(rangesToHighlight)

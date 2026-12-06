@@ -14,6 +14,8 @@
 
 import { MDFileDescriptor } from 'source/types/common/fsal'
 import { compileBooleanQuery, searchFileBoolean, SearchQueryBoolean, type BooleanTerm } from '../source/app/service-providers/search/util/boolean-search'
+import { EditorSelection, EditorState } from '@codemirror/state'
+import { highlightRanges, highlightRangesEffect } from '../source/common/modules/markdown-editor/plugins/highlight-ranges'
 import assert from 'assert'
 
 const testSearches: Array<{ query: string, expected: BooleanTerm[] }> = [
@@ -188,6 +190,26 @@ Dans ce dernier guide, nous nous plongerons dans l'art de citer des références
     const searchResult = searchFileBoolean(descriptor, fileContent, query);
     assert.equal(searchResult.length, 4);
   });
+
+  it('highlights out-of-order matches at their document positions', function () {
+    const doc = `${'Previous paragraph. '.repeat(4)}\n\nboat ship boat`
+    const state = EditorState.create({ doc, extensions: highlightRanges })
+    const lineStart = state.doc.line(3).from
+    const matches = searchFileBoolean(descriptor, doc, compileBooleanQuery('ship boat'))
+      .filter(match => match.type === 'content')
+    const selections = matches.flatMap(({ ranges, excerpt, excerptOffset }) => ranges.map(({ from, to }) => {
+      assert.equal(excerpt.slice(from, to), doc.slice(excerptOffset + from, excerptOffset + to))
+      return EditorSelection.range(excerptOffset + from, excerptOffset + to)
+    }))
+    assert.deepEqual(selections.map(range => range.from), [ lineStart + 5, lineStart, lineStart + 10 ])
+
+    const updated = state.update({ effects: highlightRangesEffect.of(selections) }).state
+    const highlighted: string[] = []
+    updated.field(highlightRanges).between(0, updated.doc.length, (from, to) => {
+      highlighted.push(updated.sliceDoc(from, to))
+    })
+    assert.deepEqual(highlighted, [ 'boat', 'ship', 'boat' ])
+  })
 
   it('should return correct count excerpt of AND search (only one word is present)', function () {
     const query: SearchQueryBoolean = {

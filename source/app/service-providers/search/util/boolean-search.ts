@@ -51,13 +51,16 @@ export interface FileContentSearchResult {
    */
   excerpt: string
   /**
+   * Add this offset to an excerpt range to get its position in the document.
+   */
+  excerptOffset: number
+  /**
    * The line number where the match was found. If line is -1, this indicates a
    * match in the filename or the file's tags.
    */
   line: number
   /**
-   * Wherever on this line something matched, the ranges indicate from which
-   * character to which something matched. Can be used for highlighting.
+   * Match ranges relative to the excerpt, including any leading ellipsis.
    */
   ranges: Array<{ from: number, to: number }>
 }
@@ -272,10 +275,10 @@ export function searchFileBoolean (descriptor: MDFileDescriptor|CodeFileDescript
         }, [])
         // Then map those to the actual results
         .map(({ ranges, line }) => {
-          const { relativeRanges, excerpt } = getTextSurrounding(ranges, fileContent)
+          const { relativeRanges, excerpt, excerptOffset } = getTextSurrounding(ranges, fileContent)
           return {
             type: 'content', line, ranges: relativeRanges, weight: 1,
-            excerpt
+            excerpt, excerptOffset
           } satisfies FileContentSearchResult
         })
 
@@ -379,16 +382,14 @@ function normalizeLineEndings (text: string): string {
 }
 
 /**
- * Returns a window of text surrounding the range indicated.
- * 
- * @param   {number}  from    The start index
- * @param   {number}  to      The end index
- * @param   {string}  text    The text to extract from
- * @param   {number}  window  The length to extract from each side, default: 40
- * 
- * @return  {string}          The extracted text window
+ * Returns an excerpt around the ranges and the offset that relates them to
+ * the document.
  */
-function getTextSurrounding (ranges: Array<{ from: number, to: number }>, text: string, window: number = 40): { relativeRanges: Array<{ from: number, to: number }>, excerpt: string } {
+function getTextSurrounding (ranges: Array<{ from: number, to: number }>, text: string, window: number = 40): {
+  relativeRanges: Array<{ from: number, to: number }>
+  excerpt: string
+  excerptOffset: number
+} {
   const from = Math.min(...ranges.map(r => r.from))
   const to = Math.max(...ranges.map(r => r.to))
 
@@ -399,11 +400,11 @@ function getTextSurrounding (ranges: Array<{ from: number, to: number }>, text: 
   const end = Math.min(text.length, to + window)
   
   const slice = text.slice(start, end)
+  const excerptOffset = start - prefix.length
 
   return {
     excerpt: `${prefix}${slice}${suffix}`,
-    relativeRanges: ranges.map(r => {
-      return { from: r.from - start + prefix.length, to: r.to - start + prefix.length }
-    })
+    excerptOffset,
+    relativeRanges: ranges.map(({ from, to }) => ({ from: from - excerptOffset, to: to - excerptOffset }))
   }
 }
