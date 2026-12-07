@@ -19,5 +19,41 @@
     // Ensure VS Code runs using the workspace's TypeScript version, rather than
     // the built-in one, to avoid issues where the linting step sees different
     // errors/issues than the VS Code language server.
-    "js/ts.tsdk.path": "node_modules/typescript/lib"
+    "js/ts.tsdk.path": "node_modules/typescript/lib",
+    "workbench.colorCustomizations": {
+        "[*Dark*]": {
+            "tab.activeBorder": "#1CB27E",
+            "activityBar.background": "#093324",
+            "activityBar.foreground": "#FAFAFD",
+            "activityBar.inactiveForeground": "#B5E8D599",
+            "activityBar.activeBorder": "#1CB27E",
+            "titleBar.activeBackground": "#11543C",
+            "titleBar.activeForeground": "#B5E8D5",
+            "titleBar.inactiveBackground": "#11543C",
+            "titleBar.inactiveForeground": "#B5E8D5",
+            "statusBar.background": "#11543C",
+            "statusBar.foreground": "#FAFAFD",
+            "statusBar.debuggingBackground": "#11543C",
+            "statusBar.debuggingForeground": "#FAFAFD",
+            "statusBar.noFolderBackground": "#11543C",
+            "statusBar.noFolderForeground": "#FAFAFD"
+        },
+        "[*Light*]": {
+            "tab.activeBorder": "#148F64",
+            "activityBar.background": "#DDF4EC",
+            "activityBar.foreground": "#093827",
+            "activityBar.inactiveForeground": "#09382799",
+            "activityBar.activeBorder": "#148F64",
+            "titleBar.activeBackground": "#BCE6D6",
+            "titleBar.activeForeground": "#093827",
+            "titleBar.inactiveBackground": "#BCE6D6",
+            "titleBar.inactiveForeground": "#093827",
+            "statusBar.background": "#BCE6D6",
+            "statusBar.foreground": "#093827",
+            "statusBar.debuggingBackground": "#BCE6D6",
+            "statusBar.debuggingForeground": "#093827",
+            "statusBar.noFolderBackground": "#BCE6D6",
+            "statusBar.noFolderForeground": "#093827"
+        }
+    }
 }
