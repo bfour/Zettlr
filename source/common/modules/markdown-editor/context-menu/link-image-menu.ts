@@ -79,9 +79,9 @@ function getURLForNode (node: SyntaxNode, state: EditorState): string|undefined 
  * @param   {SyntaxNode}                node    The node
  * @param   {{ x: number, y: number }}  coords  The coordinates
  */
-export function linkImageMenu (view: EditorView, node: SyntaxNode, coords: { x: number, y: number }): void {
+export function linkImageMenu (view: EditorView, node: SyntaxNode, coords: { x: number, y: number }, previewUrl?: string): void {
   const basePath = pathDirname(view.state.field(configField).metadata.path)
-  const url = getURLForNode(node, view.state)
+  const url = getURLForNode(node, view.state) ?? previewUrl
 
   const defaultTpl: AnyMenuItem[] = getFormatMenuItems(view)
 
@@ -134,7 +134,7 @@ export function linkImageMenu (view: EditorView, node: SyntaxNode, coords: { x: 
     ...defaultTpl
   ]
 
-  const validAbsoluteURI = makeValidUri(url, basePath)
+  const validAbsoluteURI = previewUrl ?? makeValidUri(url, basePath)
   const isFileLink = validAbsoluteURI.startsWith('safe-file://') || validAbsoluteURI.startsWith('file://')
   const isLink = node.type.name !== 'Image'
 

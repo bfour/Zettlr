@@ -24,6 +24,8 @@ import clickAndSelect from './click-and-select'
 import { pathDirname } from '@common/util/renderer-path-polyfill'
 import { syntaxTree } from '@codemirror/language'
 import { parsePandocAttributes, type ParsedPandocAttributes } from 'source/common/pandoc-util/parse-pandoc-attributes'
+import { quartoImagePreviewSources } from '@common/quarto/image-preview'
+import { quartoSectionsField } from '../plugins/quarto-sections'
 
 const ipcRenderer = window.ipc
 
@@ -58,6 +60,11 @@ function resolveImageUrl (filePath: string, imageUrl: string): string {
   return isDataUrl(imageUrl) ? imageUrl : makeValidUri(imageUrl, basePath)
 }
 
+function isQuartoBookChapter (state: EditorState): boolean {
+  // A chapter without section labels still has an empty map here.
+  return state.field(quartoSectionsField, false) !== undefined
+}
+
 /**
  * This function checks whether the provided size works with CSS. It returns
  * undefined, if it doesn't recognize the size (e.g., `1\textwidth`), and the
@@ -76,6 +83,8 @@ function normalizeSize (size?: string): string | undefined {
 }
 
 class ImageWidget extends WidgetType {
+  private readonly sources: [string, ...string[]]
+
   /**
    * Creates a new image widget.
    *
@@ -86,6 +95,7 @@ class ImageWidget extends WidgetType {
    * @param  {string}                  altText                The alt text
    * @param  {boolean}                 isReferenceStyleImage  True for ref-style images, false for inlines.
    * @param  {ParsedPandocAttributes}  data                   Parsed Pandoc attributes
+   * @param  {boolean}                 quartoBookChapter      Whether to try Quarto figure variants
    */
   constructor (
     readonly node: SyntaxNode,
@@ -94,13 +104,20 @@ class ImageWidget extends WidgetType {
     readonly resolvedImageUrl: string,
     readonly altText: string,
     readonly isReferenceStyleImage: boolean,
-    readonly data: ParsedPandocAttributes
+    readonly data: ParsedPandocAttributes,
+    quartoBookChapter: boolean
   ) {
     super()
+    this.sources = quartoBookChapter ? quartoImagePreviewSources(resolvedImageUrl) : [resolvedImageUrl]
   }
 
   eq (other: ImageWidget) {
-    return this.imageTitle === other.imageTitle && this.imageUrl === other.imageUrl && this.altText === other.altText
+    return this.imageTitle === other.imageTitle && this.imageUrl === other.imageUrl &&
+      this.altText === other.altText && this.hasSameSources(other)
+  }
+
+  private hasSameSources (other: ImageWidget): boolean {
+    return this.resolvedImageUrl === other.resolvedImageUrl && this.sources.length === other.sources.length
   }
 
   get estimatedHeight (): number {
@@ -113,6 +130,7 @@ class ImageWidget extends WidgetType {
     //////////////////////////////////////////
     const figure = document.createElement('figure')
     figure.classList.add('image-preview')
+    let sourceIndex = 0
 
     // Retrieve and apply the size constraints
     const { imagePreviewHeight, imagePreviewWidth } = view.state.field(configField)
@@ -134,7 +152,8 @@ class ImageWidget extends WidgetType {
       event.preventDefault()
       event.stopPropagation()
       const node = syntaxTree(view.state).resolve(parseInt(img.dataset.from ?? '-1', 10), 1)
-      linkImageMenu(view, node, { x: event.clientX, y: event.clientY })
+      const previewUrl = sourceIndex > 0 ? this.sources[sourceIndex] : undefined
+      linkImageMenu(view, node, { x: event.clientX, y: event.clientY }, previewUrl)
     })
 
     //////////////////////////////////////////
@@ -159,8 +178,14 @@ class ImageWidget extends WidgetType {
       clickAndSelect(view)(event)
     })
 
-    // Display a replacement image in case the correct one is not found
     img.onerror = () => {
+      const nextSource = this.sources[++sourceIndex]
+      if (nextSource !== undefined) {
+        img.src = nextSource
+        return
+      }
+
+      img.onerror = null
       img.src = img404
       caption.textContent = trans('Image not found: %s', img.dataset.originalUrl)
       caption.contentEditable = 'false'
@@ -251,12 +276,9 @@ class ImageWidget extends WidgetType {
     const openExternally = document.createElement('span')
     openExternally.classList.add('open-externally-button')
     openExternally.setAttribute('title', trans('Open image externally'))
-    openExternally.onclick = function (event) {
+    openExternally.onclick = (event) => {
       event.stopPropagation()
-      const url = resolveImageUrl(
-        view.state.field(configField).metadata.path,
-        img.dataset.originalUrl ?? ''
-      )
+      const url = this.sources[sourceIndex] ?? this.sources[0]
 
       // Open in Zettlr if wanted. TODO: Maybe move this into the editor config?
       if (window.config.get('files.images.openWith') === 'zettlr') {
@@ -290,18 +312,25 @@ class ImageWidget extends WidgetType {
     figure.appendChild(caption)
     figure.appendChild(size)
 
-    img.src = resolveImageUrl(view.state.field(configField).metadata.path, this.imageUrl)
+    img.src = this.sources[0]
 
     return figure
   }
 
-  updateDOM (dom: HTMLElement, view: EditorView): boolean {
+  updateDOM (dom: HTMLElement, _view: EditorView, previous: ImageWidget): boolean {
+    if (!this.hasSameSources(previous)) {
+      return false
+    }
+
     // We assume a given structure, and if there's something wrong, we just
     // capture the error and return false, indicating that the entire dom has to
     // be rebuilt.
     try {
       // First, update the image itself
       const img = dom.querySelector('img')! as HTMLImageElement
+      if (img.src === img404) {
+        return false
+      }
       img.dataset.from = String(this.node.from)
       img.dataset.to = String(this.node.to)
       img.dataset.originalUrl = this.imageUrl
@@ -310,14 +339,6 @@ class ImageWidget extends WidgetType {
         img.dataset.title = this.imageTitle
         const caption = dom.querySelector('figcaption')! as HTMLElement
         caption.textContent = this.imageTitle.replace(/\\"/g, '"') // Un-escape title
-      }
-
-      const resolvedURL = resolveImageUrl(view.state.field(configField).metadata.path, this.imageUrl)
-
-      if (resolvedURL !== img.src) {
-        // The load and onerror handlers will handle this accordingly (and also
-        // update the size and title)
-        img.src = resolvedURL
       }
 
       return true
@@ -334,6 +355,7 @@ function shouldHandleNode (node: SyntaxNodeRef): boolean {
 }
 
 function createWidget (state: EditorState, node: SyntaxNodeRef): ImageWidget | undefined {
+  const quartoBookChapter = isQuartoBookChapter(state)
   // First, every valid image node reference contains a set of LinkMarks
   const marks = node.node.getChildren('LinkMark')
 
@@ -411,7 +433,7 @@ function createWidget (state: EditorState, node: SyntaxNodeRef): ImageWidget | u
         }
 
         // Set the imageWidget
-        imageWidget = new ImageWidget(node.node, title, url, resolvedImageSrc, alt, true, {})
+        imageWidget = new ImageWidget(node.node, title, url, resolvedImageSrc, alt, true, {}, quartoBookChapter)
       }
     })
 
@@ -458,7 +480,7 @@ function createWidget (state: EditorState, node: SyntaxNodeRef): ImageWidget | u
       }
     }
 
-    return new ImageWidget(node.node, title, url, resolvedImageSrc, alt, false, data)
+    return new ImageWidget(node.node, title, url, resolvedImageSrc, alt, false, data, quartoBookChapter)
   }
 }
 
@@ -518,5 +540,10 @@ export const renderImages = [
       }
     }
   }),
-  renderInlineWidgets(shouldHandleNode, createWidget)
+  renderInlineWidgets(
+    shouldHandleNode,
+    createWidget,
+    update => isQuartoBookChapter(update.startState) !== isQuartoBookChapter(update.state) ||
+      update.startState.field(configField).metadata.path !== update.state.field(configField).metadata.path
+  )
 ]
