@@ -54,6 +54,7 @@ import { DP_EVENTS, type OpenDocument } from '@dts/common/documents'
 import { CITEPROC_MAIN_DB } from '@dts/common/citeproc'
 import { type EditorConfigOptions } from '@common/modules/markdown-editor/util/configuration'
 import type { AnyDescriptor, CodeFileDescriptor, DirDescriptor, MDFileDescriptor } from '@dts/common/fsal'
+import { closeCompletion } from '@codemirror/autocomplete'
 import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { documentAuthorityIPCAPI } from '@common/modules/markdown-editor/util/ipc-api'
@@ -96,19 +97,11 @@ const tagStore = useTagsStore()
 
 // UNREFFED STUFF
 let currentEditor: MarkdownEditor|null = null
+let citationKeyRequest = 0
 
 // EVENT LISTENERS
-ipcRenderer.on('citeproc-database-updated', (_event, _dbPath: string) => {
-  const descriptor = activeFileDescriptor.value
-
-  if (descriptor === undefined || descriptor.type !== 'file') {
-    return // Nothing to do
-  }
-
-  const library = getRendererBibliography(descriptor, quartoBook.value)
-  updateCitationKeys(library).catch(e => {
-    console.error('Could not update citation keys', e)
-  })
+const stopCitationDatabaseUpdates = ipcRenderer.on('citeproc-database-updated', () => {
+  void updateCitationKeys()
 })
 
 ipcRenderer.on('shortcut', (event, command) => {
@@ -157,10 +150,6 @@ ipcRenderer.on('documents-update', (e, payload: { event: DP_EVENTS, context: Doc
 
         activeFileDescriptor.value = descriptor
         const library = descriptor.type === 'file' ? getRendererBibliography(descriptor, quartoBook.value) : undefined
-        if (library !== undefined) {
-          updateCitationKeys(library).catch(e => console.error('Could not update citation keys', e))
-        }
-
         // Provide the editor instance with updated metadata
         currentEditor?.setOptions({
           metadata: {
@@ -189,6 +178,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopCitationDatabaseUpdates()
+  citationKeyRequest++
   citationPicker.value = undefined
   windowStateStore.citationAtCursorByLeaf.delete(props.leafId)
   if (windowStateStore.commentDraft?.leafId === props.leafId) {
@@ -256,6 +247,29 @@ const quartoBook = computed(() => {
   const project = windowStateStore.quartoProject
   return project?.chapters.some(chapter => chapter.path === props.file.path) === true ? project : undefined
 })
+const citationSuggestionLibrary = computed(() => {
+  const descriptor = activeFileDescriptor.value
+  if (descriptor?.type === 'file' && descriptor.path === props.file.path) {
+    return getCitationSuggestionLibrary(getRendererBibliography(descriptor, quartoBook.value))
+  }
+  return undefined
+})
+
+watch([
+  citationSuggestionLibrary,
+  () => citationSuggestionLibrary.value === CITEPROC_MAIN_DB ? configStore.config.export.cslLibrary : undefined
+], () => {
+  if (currentEditor?.documentPath !== props.file.path) {
+    return
+  }
+
+  closeCompletion(currentEditor.instance)
+  currentEditor.setCompletionDatabase('citations', [])
+  if (citationPicker.value !== undefined) {
+    closeCitationPicker()
+  }
+  void updateCitationKeys()
+})
 
 watch(quartoBook, () => updateQuartoSections())
 watch(() => quartoBook.value?.bibliography[0], () => {
@@ -265,7 +279,6 @@ watch(() => quartoBook.value?.bibliography[0], () => {
   }
   const library = getRendererBibliography(descriptor, quartoBook.value)
   currentEditor.setOptions({ metadata: { path: descriptor.path, id: descriptor.id, library } })
-  updateCitationKeys(library).catch(error => console.error('Could not update citation keys', error))
 })
 
 function updateQuartoSections (): void {
@@ -620,9 +633,7 @@ async function loadDocument (): Promise<void> {
   activeFileDescriptor.value = descriptor
 
   const library = descriptor.type === 'file' ? getRendererBibliography(descriptor, quartoBook.value) : undefined
-  if (library !== undefined) {
-    updateCitationKeys(library).catch(e => console.error('Could not update citation keys', e))
-  }
+  void updateCitationKeys()
 
   updateFileDatabase().catch(err => console.error('Could not update file database', err))
 
@@ -738,13 +749,26 @@ async function getBibliographyItems (library: string): Promise<CitationPickerRes
   return items.map(toCitationPickerResult)
 }
 
-async function updateCitationKeys (library: string): Promise<void> {
+function getCitationSuggestionLibrary (documentLibrary: string): string {
+  return configStore.config.editor.useGlobalCitationDatabaseForSuggestions ? CITEPROC_MAIN_DB : documentLibrary
+}
+
+async function updateCitationKeys (): Promise<void> {
   const editor = currentEditor
-  const citations = await getBibliographyItems(library)
-  const descriptor = activeFileDescriptor.value
-  if (editor !== null && currentEditor === editor && descriptor?.type === 'file' && descriptor.path === editor.documentPath &&
-    getRendererBibliography(descriptor, quartoBook.value) === library) {
-    editor.setCompletionDatabase('citations', citations)
+  const library = citationSuggestionLibrary.value
+  if (editor?.documentPath !== props.file.path || library === undefined) {
+    return
+  }
+
+  const request = ++citationKeyRequest
+  try {
+    const citations = await getBibliographyItems(library)
+    if (request === citationKeyRequest && editor === currentEditor &&
+      editor.documentPath === props.file.path && library === citationSuggestionLibrary.value) {
+      editor.setCompletionDatabase('citations', citations)
+    }
+  } catch (error) {
+    console.error('Could not update citation keys', error)
   }
 }
 
@@ -797,7 +821,7 @@ async function loadCitationPicker (editor: MarkdownEditor): Promise<{ citations:
   const missing = book?.chapters.map(chapter => chapter.path)
     .filter(path => !descriptors.has(path) && !unavailable.has(path)) ?? []
   const [ citations, modifiedCitekeys, additionalDescriptors ] = await Promise.all([
-    getBibliographyItems(library),
+    getBibliographyItems(getCitationSuggestionLibrary(library)),
     ipcRenderer.invoke('documents-provider', { command: 'get-modified-citekeys' } as DocumentManagerIPCAPI) as Promise<Map<string, string[]>>,
     missing.length === 0 ? [] : ipcRenderer.invoke('fsal', { command: 'get-descriptor', payload: missing }) as Promise<AnyDescriptor[]>
   ])

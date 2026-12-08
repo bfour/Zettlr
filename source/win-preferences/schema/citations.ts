@@ -47,6 +47,11 @@ export function getCitationFields (): PreferencesFieldset[] {
           ]
         },
         {
+          type: 'checkbox',
+          label: trans('Use only the configured citation database for suggestions'),
+          model: 'editor.useGlobalCitationDatabaseForSuggestions'
+        },
+        {
           type: 'file',
           label: trans('CSL style (optional)'),
           model: 'export.cslStyle',

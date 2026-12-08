@@ -33,6 +33,7 @@ const RULES = {
   debug: 'required|boolean|default:false',
   title: 'required|string|default:',
   'editor.indentUnit': 'required|number|min:1|max:24',
+  'editor.useGlobalCitationDatabaseForSuggestions': 'required|boolean|default:false',
   'editor.boldFormatting': 'required|string|in:__,**|default:**',
   'editor.italicFormatting': 'required|string|in:_,*|default:_',
   'editor.readabilityAlgorithm': 'required|string|in:dale-chall,gunning-fog,coleman-liau,automated-readability|default:dale-chall',

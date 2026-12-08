@@ -158,6 +158,7 @@ export interface ConfigOptions {
     autocompleteWithTab: boolean
     autoSave: 'off'|'immediately'|'delayed'
     citeStyle: 'in-text'|'in-text-suffix'|'regular'
+    useGlobalCitationDatabaseForSuggestions: boolean
     autoCloseBrackets: boolean
     showLinkPreviews: boolean
     showStatusbar: boolean
@@ -394,6 +395,7 @@ export function getConfigTemplate (): ConfigOptions {
       showMarkdownLineNumbers: false,
       defaultSaveImagePath: '',
       citeStyle: 'regular', // Determines how autocomplete will complete citations
+      useGlobalCitationDatabaseForSuggestions: false,
       enableTableHelper: true, // Enable the table helper plugin
       indentUnit: 4, // The number of spaces to be added
       indentWithTabs: false,
