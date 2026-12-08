@@ -21,6 +21,7 @@ import { CITEPROC_MAIN_DB } from 'source/types/common/citeproc'
 import type { CiteprocProviderIPCAPI } from 'source/app/service-providers/citeproc'
 import { trans } from 'source/common/i18n-renderer'
 import type { SyntaxNode } from '@lezer/common'
+import { openInZotero } from '@common/util/open-in-zotero'
 import { sanitizeHTML } from 'source/common/util/sanitize-html'
 
 const ipcRenderer = window.ipc
@@ -31,9 +32,9 @@ const ipcRenderer = window.ipc
  * @param   {string[]}  citekeys  The cite keys
  * @param   {string}    database  The library to use
  *
- * @return  {any}                 The bibliography
+ * @return  {Promise<[BibliographyOptions, string[]]|undefined>} The bibliography
  */
-async function fetchBibliography (citekeys: string[], database: string): Promise<[BibliographyOptions, string[]]> {
+async function fetchBibliography (citekeys: string[], database: string): Promise<[BibliographyOptions, string[]]|undefined> {
   return await ipcRenderer.invoke('citeproc-provider', {
     command: 'get-bibliography',
     payload: {
@@ -43,18 +44,46 @@ async function fetchBibliography (citekeys: string[], database: string): Promise
   } as CiteprocProviderIPCAPI)
 }
 
+function renderReference (html: string, citekeys: string[], database: string, options: BibliographyOptions): HTMLElement {
+  const reference = document.createElement('div')
+  const description = document.createElement('div')
+  description.innerHTML = sanitizeHTML(html)
+  // Keep the text readable even if the style specifies single spacing.
+  description.style.lineHeight = `max(${options.linespacing}em, 1.1em)`
+  if (options.hangingindent) {
+    description.style.textIndent = '-1em'
+    description.style.paddingInlineStart = '1em'
+  }
+  reference.appendChild(description)
+
+  if (citekeys.length > 0) {
+    const actions = document.createElement('div')
+    actions.className = 'citation-preview-actions'
+    for (const citekey of citekeys) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      const label = trans('Open %s in Zotero', citekey)
+      button.textContent = citekeys.length === 1 ? trans('Open in Zotero') : label
+      button.setAttribute('aria-label', label)
+      button.addEventListener('click', () => openInZotero(citekey, database))
+      actions.appendChild(button)
+    }
+    reference.appendChild(actions)
+  }
+  return reference
+}
+
 /**
- * If the user currently hovers over a footnote, this function returns the specs
- * to create a tooltip with the footnote ref's contents, else null.
+ * Shows the bibliography for the citation under the pointer.
  */
 function citationTooltip (view: EditorView, pos: number, side: 1 | -1): Tooltip|null {
   let nodeAt: SyntaxNode|null = syntaxTree(view.state).resolve(pos, side)
 
-  while(nodeAt !== null && nodeAt.type.name !== NODES.CITATION) {
+  while (nodeAt !== null && nodeAt.type.name !== NODES.CITATION) {
     nodeAt = nodeAt.parent
   }
 
-  if (nodeAt === null || nodeAt.type.name !== NODES.CITATION) {
+  if (nodeAt === null) {
     return null
   }
 
@@ -64,9 +93,8 @@ function citationTooltip (view: EditorView, pos: number, side: 1 | -1): Tooltip|
     above: true,
     create (view) {
       const dom = document.createElement('div')
-      const content = document.createElement('div')
-      content.textContent = trans('Loading…')
-      dom.appendChild(content)
+      dom.className = 'citation-preview'
+      dom.textContent = trans('Loading…')
 
       const citation = nodeToCiteItem(nodeAt, view.state.sliceDoc())
       const config = view.state.field(configField).metadata.library
@@ -74,31 +102,21 @@ function citationTooltip (view: EditorView, pos: number, side: 1 | -1): Tooltip|
 
       fetchBibliography(citation.items.map(item => item.id), database)
         .then(bibliography => {
-          // Render bibliography into the content dom.
-          const options = bibliography[0]
+          if (bibliography === undefined || bibliography[1].length === 0) {
+            dom.textContent = trans('Could not fetch bibliography for citation.')
+            return
+          }
 
-          content.innerHTML = [
-            sanitizeHTML(options.bibstart),
-            ...bibliography[1].map(item => sanitizeHTML(item)),
-            sanitizeHTML(options.bibend)
-          ].join('\n')
-
-          // Adjust styling depending on options
-          const entries = content.querySelectorAll<HTMLDivElement>('.csl-entry')
-          entries.forEach(entry => {
-            entry.style.marginBottom = `${options.entryspacing}em`
-            // Ensure we have a 1.1em minimum line height to avoid the lines
-            // being glued together (which looks ugly depending on font).
-            entry.style.lineHeight = `max(${options.linespacing}em, 1.1em)`
-            if (options.hangingindent) {
-              entry.style.textIndent = '-1em'
-              entry.style.paddingLeft = '1em'
-            }
-          })
+          const [ options, entries ] = bibliography
+          dom.style.rowGap = `max(${options.entryspacing}em, 0.75em)`
+          dom.replaceChildren(...entries.map((html, index) => {
+            const citekeys = [...new Set(options.entry_ids[index])]
+            return renderReference(html, citekeys, database, options)
+          }))
         })
         .catch(err => {
           console.error(err)
-          content.textContent = trans('Could not fetch bibliography for citation.')
+          dom.textContent = trans('Could not fetch bibliography for citation.')
         })
 
       return { dom }
