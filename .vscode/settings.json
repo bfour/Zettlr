@@ -21,7 +21,7 @@
     // errors/issues than the VS Code language server.
     "js/ts.tsdk.path": "node_modules/typescript/lib",
     "workbench.colorCustomizations": {
-        "[*Dark*]": {
+        "[*Dark*], [*Dimmed*]": {
             "tab.activeBorder": "#1CB27E",
             "activityBar.background": "#093324",
             "activityBar.foreground": "#FAFAFD",
