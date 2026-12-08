@@ -25,7 +25,7 @@
             v-bind:key="citekey"
             type="button"
             v-bind:aria-label="trans('Open %s in Zotero', citekey)"
-            v-on:click="openInZotero(citekey)"
+            v-on:click="openReferenceInZotero(citekey)"
           >
             {{ reference.citekeys.length === 1 ? openInZoteroLabel : trans('Open %s in Zotero', citekey) }}
           </button>
@@ -47,6 +47,7 @@ import localiseNumber from 'source/common/util/localise-number'
 import { hasMarkdownExt } from 'source/common/util/file-extention-checks'
 import { getRendererBibliography } from '../util/workspace-citations'
 import { sanitizeHTML } from 'source/common/util/sanitize-html'
+import { openInZotero } from '@common/util/open-in-zotero'
 
 const ipcRenderer = window.ipc
 const documentTreeStore = useDocumentTreeStore()
@@ -93,13 +94,10 @@ watch([ currentReference, referencesVisible ], ([ reference, visible ]) => {
   }
 }, { flush: 'post' })
 
-function openInZotero (citekey: string): void {
-  if (bibliography.value === undefined) {
-    return
+function openReferenceInZotero (citekey: string): void {
+  if (bibliography.value !== undefined) {
+    openInZotero(citekey, bibliography.value.database)
   }
-  const { database } = bibliography.value
-  ipcRenderer.invoke('application', { command: 'open-in-zotero', payload: { citekey, database } })
-    .catch((err: unknown) => console.error(err))
 }
 
 // Provides an approximate word count. This can be used to, e.g., gauge how many
