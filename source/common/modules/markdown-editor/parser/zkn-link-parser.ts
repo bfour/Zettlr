@@ -13,6 +13,7 @@
  */
 
 import type { DelimiterType, InlineParser } from '@lezer/markdown'
+import { opensBracketedSpan } from './pandoc-div-span-parser'
 
 export interface ZknLinkParserConfig {
   /**
@@ -40,7 +41,8 @@ export const zknLinkParser = function (config?: ZknLinkParserConfig): InlinePars
     name: 'zkn-links',
     before: 'Link', // In case of default [[links]], the inner brackets would be detected as links
     parse: (ctx, next, pos) => {
-      if (next === 91 && ctx.char(pos + 1) === 91) { // 91 === '['
+      // A bracketed span such as `[[text]]{.mark}` is not a link (as in Pandoc)
+      if (next === 91 && ctx.char(pos + 1) === 91 && !opensBracketedSpan(ctx, pos)) { // 91 === '['
         ctx.addDelimiter(ZknLinkDelimiter, pos, pos + 2, true, false)
 
         // Return -1 so the default link parser can add its delimiters

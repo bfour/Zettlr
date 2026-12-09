@@ -12,15 +12,15 @@
  * END HEADER
  */
 
-import { type ChangeSpec, type EditorState, type SelectionRange, EditorSelection } from '@codemirror/state'
+import { type ChangeSpec, EditorSelection } from '@codemirror/state'
 import { type EditorView } from '@codemirror/view'
 import { configField, configUpdateEffect } from '../util/configuration'
 import { indentUnit, language, syntaxTree } from '@codemirror/language'
-import type { SyntaxNode } from '@lezer/common'
-import { formatPandocAttributes, parsePandocAttributes, type ParsedPandocAttributes } from 'source/common/pandoc-util/parse-pandoc-attributes'
+import { formatPandocAttributes, type ParsedPandocAttributes } from 'source/common/pandoc-util/parse-pandoc-attributes'
 import { indentMore } from '@codemirror/commands'
 import { nodeInSelection } from '../util/node-in-selection'
 import { isColoredHighlightStyle, isHighlightBoundary } from '../util/highlight-style'
+import { highlightClearChanges } from './clear-highlight'
 
 /**
  * Helper function that checks whether the provided target EditorView uses a
@@ -405,42 +405,10 @@ export function applyHighlight (target: EditorView): boolean {
   return true
 }
 
-function selectedHighlight (state: EditorState, range: SelectionRange): { from: number, to: number, text: string }|undefined {
-  for (let node: SyntaxNode|null = syntaxTree(state).resolveInner(range.from, 1); node !== null; node = node.parent) {
-    const isSpan = node.name === 'PandocSpan'
-    if (!isSpan && node.name !== 'HighlightContent') {
-      continue
-    }
-
-    const [ opening, closing ] = node.getChildren(isSpan ? 'PandocSpanMark' : 'HighlightMark')
-    if (opening === undefined || closing === undefined) {
-      continue
-    }
-    const whole = range.from === node.from && range.to === node.to
-    const contents = range.from === opening.to && range.to === closing.from
-    if (!whole && !contents) {
-      continue
-    }
-    if (isSpan) {
-      const attributes = node.getChild('PandocAttribute')
-      if (attributes === null) {
-        continue
-      }
-      const { id, classes, properties = {} } = parsePandocAttributes(state.sliceDoc(attributes.from, attributes.to))
-      if (id !== undefined || classes?.length !== 1 || classes[0] !== 'mark' ||
-        Object.keys(properties).some(key => key !== 'style') ||
-        (properties.style !== undefined && !isColoredHighlightStyle(properties.style))) {
-        continue
-      }
-    }
-
-    return { from: node.from, to: node.to, text: state.sliceDoc(opening.to, closing.from) }
-  }
-}
-
 /**
- * Apply a chosen colour using an HTML-compatible Pandoc span. Selecting the
- * full text of an existing highlight allows it to be recoloured in place.
+ * Apply a chosen colour using an HTML-compatible Pandoc span. Any highlight
+ * within the selection is cleared first, so that recolouring replaces existing
+ * highlights instead of nesting them (where the inner colour would win).
  */
 export function applyHighlightColor (
   view: EditorView,
@@ -457,26 +425,33 @@ export function applyHighlightColor (
     properties: style === undefined ? undefined : { style }
   })
 
-  const transaction = view.state.changeByRange(range => {
+  // First remove existing highlights within the selection. Clearing a
+  // highlight that only partially overlaps the selection keeps the unselected
+  // part highlighted in its previous colour.
+  const selected = view.state.selection.ranges.filter(range => !range.empty)
+  const cleared = view.state.update({ changes: highlightClearChanges(view.state, selected) })
+  const state = cleared.state
+
+  const wrapped = state.update(state.changeByRange(range => {
     if (range.empty) {
       return { range }
     }
 
-    const previous = selectedHighlight(view.state, range)
-    const { from, to, text } = previous ?? { from: range.from, to: range.to, text: view.state.sliceDoc(range.from, range.to) }
+    const { from, to } = range
+    const text = state.sliceDoc(from, to)
     const parts = text.split(/(\n[ \t]*\n)/)
     // Legacy delimiters require a word after the opening mark and boundaries
     // outside both marks. Use a Pandoc span where that syntax would stay raw.
     const useSpan = color !== undefined || defaultMarkup === 'span' ||
-      !isHighlightBoundary(view.state.sliceDoc(Math.max(0, from - 1), from)) ||
-      !isHighlightBoundary(view.state.sliceDoc(to, to + 1)) ||
+      !isHighlightBoundary(state.sliceDoc(Math.max(0, from - 1), from)) ||
+      !isHighlightBoundary(state.sliceDoc(to, to + 1)) ||
       parts.some((part, index) => index % 2 === 0 && part.trim() !== '' &&
         (isHighlightBoundary(part[0]) || part !== part.trimEnd()))
     const opening = useSpan ? '[' : '=='
     const closing = useSpan ? `]{${attributes}}` : '=='
     const marked = parts.map((part, index) => index % 2 === 0 && part.trim() !== '' ? opening + part + closing : part)
     const insert = marked.join('')
-    if (insert === view.state.sliceDoc(from, to)) {
+    if (insert === text) {
       return { range }
     }
 
@@ -486,9 +461,13 @@ export function applyHighlightColor (
       changes: { from, to, insert },
       range: range.anchor > range.head ? EditorSelection.range(end, start) : EditorSelection.range(start, end)
     }
-  })
+  }))
 
-  view.dispatch(transaction, { userEvent: 'input.format' })
+  view.dispatch({
+    changes: cleared.changes.compose(wrapped.changes),
+    selection: wrapped.selection,
+    userEvent: 'input.format'
+  })
   return true
 }
 

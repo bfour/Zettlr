@@ -167,15 +167,15 @@ function addUnselectedHighlight (
 }
 
 /**
- * Clears parsed highlight markup without cutting through other inline syntax.
+ * Computes the changes that clear parsed highlight markup within the given
+ * ranges without cutting through other inline syntax. Empty ranges clear the
+ * entire highlight they are placed in.
  */
-export function clearHighlight (view: EditorView): boolean {
-  const state = view.state
-  if (state.readOnly || state.facet(language)?.name !== 'markdown') {
-    return false
+export function highlightClearChanges (state: EditorState, ranges: readonly SelectionRange[]): Edit[] {
+  if (ranges.length === 0) {
+    return []
   }
 
-  const ranges = state.selection.ranges
   const from = ranges[0].from
   const to = ranges[ranges.length - 1].to
   const edits: Edit[] = []
@@ -212,11 +212,24 @@ export function clearHighlight (view: EditorView): boolean {
     }
   })
 
+  edits.sort((a, b) => a.from - b.from || a.to - b.to)
+  return edits
+}
+
+/**
+ * Clears parsed highlight markup without cutting through other inline syntax.
+ */
+export function clearHighlight (view: EditorView): boolean {
+  const state = view.state
+  if (state.readOnly || state.facet(language)?.name !== 'markdown') {
+    return false
+  }
+
+  const edits = highlightClearChanges(state, state.selection.ranges)
   if (edits.length === 0) {
     return false
   }
 
-  edits.sort((a, b) => a.from - b.from || a.to - b.to)
   view.dispatch({ changes: edits, userEvent: 'input.format' })
   return true
 }
