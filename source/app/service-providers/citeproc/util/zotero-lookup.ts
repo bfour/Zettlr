@@ -42,6 +42,15 @@ export function zoteroSelectionLink (value: unknown): string|undefined {
   return undefined
 }
 
+/**
+ * Returns a link that selects the item with the given citation key in Zotero.
+ * Better BibTeX resolves these links; plain Zotero does not support them.
+ */
+export function citekeySelectionLink (citekey: string): string {
+  // Keep colons readable, since they are common in citation keys
+  return `zotero://select/items/@${encodeURIComponent(citekey).replace(/%3A/gi, ':')}`
+}
+
 export function zoteroLinkFromBibliography (item: CSLItem|undefined): string|undefined {
   const custom = item?.custom
   const customURI = custom !== null && typeof custom === 'object' && 'uri' in custom ? custom.uri : undefined
@@ -52,12 +61,13 @@ export function zoteroLinkFromBibliography (item: CSLItem|undefined): string|und
 }
 
 export async function searchZotero (citekey: string, title?: string): Promise<string[]> {
+  // Group libraries are optional: if they cannot be listed, still search the
+  // personal library.
   const groups = await zotero.get('api/users/0/groups').json<Array<{ id: number }>>()
-  if (!Array.isArray(groups) || !groups.every(group =>
-    Number.isSafeInteger(group?.id) && group.id > 0
-  )) {
-    throw new Error('Zotero returned an invalid group list')
-  }
+    .then(groups => Array.isArray(groups)
+      ? groups.filter(group => Number.isSafeInteger(group?.id) && group.id > 0)
+      : [])
+    .catch(() => [])
 
   const libraries = [ 'users/0', ...groups.map(({ id }) => `groups/${id}`) ]
   const matches = await Promise.all(libraries.map(async library => {
