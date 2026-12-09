@@ -15,7 +15,7 @@ import { shell } from 'electron'
 import { trans } from '@common/i18n-main'
 import { showNativeNotification } from '@common/util/show-notification'
 import type { AppServiceContainer } from 'source/app/app-service-container'
-import { searchBetterBibTeX, searchZotero, zoteroLinkFromBibliography } from '../citeproc/util/zotero-lookup'
+import { citekeySelectionLink, searchBetterBibTeX, searchZotero, zoteroLinkFromBibliography } from '../citeproc/util/zotero-lookup'
 import ZettlrCommand from './zettlr-command'
 
 export default class OpenInZotero extends ZettlrCommand {
@@ -36,20 +36,15 @@ export default class OpenInZotero extends ZettlrCommand {
     const directLink = zoteroLinkFromBibliography(item)
     const matches = directLink === undefined ? await this.lookup(citekey, title) : [directLink]
 
-    if (matches === undefined) {
-      showNativeNotification(trans('Could not look up the entry. Open Zotero on this computer and enable local access in Zotero’s advanced settings.'))
-      return false
-    }
-
-    const [link] = matches
-    if (matches.length > 1) {
+    if (matches !== undefined && matches.length > 1) {
       showNativeNotification(trans('Multiple Zotero entries match %s.', citekey))
       return false
     }
-    if (link === undefined) {
-      showNativeNotification(trans('No Zotero entry found for %s.', citekey))
-      return false
-    }
+
+    // If no lookup produced an item link (e.g., Zotero's local API is disabled
+    // or does not know Better BibTeX keys), let Better BibTeX resolve the key:
+    // it handles `zotero://select/items/@citekey` links itself.
+    const link = matches?.[0] ?? citekeySelectionLink(citekey)
 
     try {
       await shell.openExternal(link)

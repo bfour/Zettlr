@@ -13,7 +13,7 @@
 
 import assert from 'node:assert/strict'
 import { mock } from 'node:test'
-import { searchBetterBibTeX, searchZotero, zoteroLinkFromBibliography } from '../source/app/service-providers/citeproc/util/zotero-lookup'
+import { citekeySelectionLink, searchBetterBibTeX, searchZotero, zoteroLinkFromBibliography } from '../source/app/service-providers/citeproc/util/zotero-lookup'
 
 describe('Zotero reference lookup', function () {
   afterEach(function () {
@@ -84,5 +84,24 @@ describe('Zotero reference lookup', function () {
 
     assert.deepEqual(await searchBetterBibTeX('Doe2026'), ['zotero://select/groups/123/items/ABCD4321'])
     await assert.rejects(searchBetterBibTeX('Doe2026'), /Search unavailable/)
+  })
+
+  it('still searches the personal library when group libraries cannot be listed', async function () {
+    mock.method(globalThis, 'fetch', async (request: Request) => {
+      const url = new URL(request.url)
+      if (url.pathname === '/api/users/0/groups') {
+        return Response.json({ message: 'No endpoint found' }, { status: 404 })
+      }
+
+      assert.equal(url.pathname, '/api/users/0/items/top')
+      return Response.json([{ key: 'ABCD1234', data: { citationKey: 'Doe2026' } }])
+    })
+
+    assert.deepEqual(await searchZotero('Doe2026'), ['zotero://select/library/items/ABCD1234'])
+  })
+
+  it('builds a Better BibTeX selection link from a citation key', function () {
+    assert.equal(citekeySelectionLink('Doe:2026'), 'zotero://select/items/@Doe:2026')
+    assert.equal(citekeySelectionLink('a b/c'), 'zotero://select/items/@a%20b%2Fc')
   })
 })
