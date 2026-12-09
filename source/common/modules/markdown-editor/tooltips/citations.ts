@@ -23,6 +23,7 @@ import { trans } from 'source/common/i18n-renderer'
 import type { SyntaxNode } from '@lezer/common'
 import { openInZotero } from '@common/util/open-in-zotero'
 import { sanitizeHTML } from 'source/common/util/sanitize-html'
+import { hoverCorridor } from './hover-corridor'
 
 const ipcRenderer = window.ipc
 
@@ -124,4 +125,23 @@ function citationTooltip (view: EditorView, pos: number, side: 1 | -1): Tooltip|
   }
 }
 
-export const citationTooltips = hoverTooltip(citationTooltip, { hoverTime: 500 })
+/**
+ * Whether the position is within a citation, i.e., shows a citation preview.
+ */
+function isCitationAt (view: EditorView, pos: number): boolean {
+  for (const side of [ -1, 1 ] as const) {
+    for (let node: SyntaxNode|null = syntaxTree(view.state).resolveInner(pos, side); node !== null; node = node.parent) {
+      if (node.type.name === NODES.CITATION) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+export const citationTooltips = [
+  hoverTooltip(citationTooltip, { hoverTime: 500 }),
+  // Keep the preview open on the way to its buttons, even if it is placed away
+  // from the citation.
+  hoverCorridor('.cm-tooltip-hover:has(> .citation-preview)', isCitationAt)
+]
