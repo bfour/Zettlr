@@ -149,4 +149,45 @@ describe('Highlight colors', () => {
       `[First paragraph.]{.mark style="background-color: ${blue}"}\n\n[Second paragraph.]{.mark style="background-color: ${blue}"}`
     )
   })
+
+  it('recolors part of a highlight without nesting the new color inside the old one', () => {
+    const source = `a [one two]{.mark style="background-color: ${yellow}"} b`
+    const editor = edit(source, EditorSelection.single(3, 6))
+
+    assert.equal(applyHighlightColor(editor, blue), true)
+    assert.equal(
+      editor.state.doc.toString(),
+      `a [one]{.mark style="background-color: ${blue}"} [two]{.mark style="background-color: ${yellow}"} b`
+    )
+    assert.equal(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to), 'one')
+  })
+
+  it('replaces highlights contained in a larger selection instead of nesting them', () => {
+    const source = `a [one]{.mark style="background-color: ${yellow}"} and ==two== b`
+    const editor = edit(source, EditorSelection.single(0, source.length))
+
+    assert.equal(applyHighlightColor(editor, blue), true)
+    assert.equal(editor.state.doc.toString(), `[a one and two b]{.mark style="background-color: ${blue}"}`)
+  })
+
+  for (const [ source, citation ] of [
+    [ 'see @key there', 'Citation' ],
+    [ 'see [@key, p. 4] there', 'Citation' ],
+    [ '[@key, p. 4]', 'Citation' ],
+    [ '[link]', 'Link' ]
+  ]) {
+    it(`keeps a highlight around "${source}" a Pandoc span`, () => {
+      const editor = edit(source, EditorSelection.single(0, source.length))
+
+      assert.equal(applyHighlightColor(editor, blue), true)
+      const doc = editor.state.doc.toString()
+      assert.equal(doc, `[${source}]{.mark style="background-color: ${blue}"}`)
+
+      const span = syntaxTree(editor.state).topNode.firstChild?.firstChild
+      assert.equal(span?.name, 'PandocSpan')
+      assert.equal(span?.from, 0)
+      assert.equal(span?.to, doc.length)
+      assert.equal(span?.getChild(citation) !== null, true)
+    })
+  }
 })

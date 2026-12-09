@@ -22,6 +22,7 @@ import { type EditorState } from '@codemirror/state'
 import { type SyntaxNode } from '@lezer/common'
 import { type InlineParser, type Element as MDElement } from '@lezer/markdown'
 import { nodeAtPos } from '../util/node-in-selection'
+import { opensBracketedSpan } from './pandoc-div-span-parser'
 
 // See https://github.com/bwiernik/schema/blob/ff67ae11347a4fb444ef839d96549540e9516cc1/schemas/input/csl-citation.json#L144 ff
 export type CSL_LOCATOR_TERM = 'article-locator' | 'book' | 'canon' | 'chapter'
@@ -378,7 +379,7 @@ export const citationParser: InlineParser = {
     // include newlines, since single newlines are considered part of the same
     // line due to the hard wrapping rule.
     const prevChar = ctx.char(pos - 1)
-    const validBefore = Number.isNaN(prevChar) || [ CHAR.BRACE_OPEN, CHAR.LF, CHAR.CR, CHAR.TAB, CHAR.SPACE ].includes(prevChar)
+    const validBefore = Number.isNaN(prevChar) || [ CHAR.BRACE_OPEN, CHAR.BRACKET_OPEN, CHAR.LF, CHAR.CR, CHAR.TAB, CHAR.SPACE ].includes(prevChar)
     if (!validBefore) {
       return -1
     }
@@ -386,6 +387,12 @@ export const citationParser: InlineParser = {
     // Quick additional check to save us some headaches, because if `next` is a
     // hyphen, it MUST be followed by an @ to be considered a valid citation.
     if (next === CHAR.HYPHEN && ctx.char(pos + 1) !== CHAR.AT) {
+      return -1
+    }
+
+    // Like Pandoc, a bracketed span (`[see @key]{.mark}`) takes precedence over
+    // a citation. Citations within the span will be parsed separately.
+    if (next === CHAR.BRACKET_OPEN && opensBracketedSpan(ctx, pos)) {
       return -1
     }
 

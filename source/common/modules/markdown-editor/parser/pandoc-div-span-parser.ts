@@ -13,11 +13,53 @@
  * END HEADER
  */
 
-import type { InlineParser, BlockParser, BlockContext, Line, DelimiterType } from '@lezer/markdown'
+import type { InlineParser, BlockParser, BlockContext, Line, DelimiterType, InlineContext } from '@lezer/markdown'
+import { isAttributeContent } from '@common/pandoc-util/parse-pandoc-attributes'
 
 const PandocSpanDelimiter: DelimiterType = {}
 
 const pandocSpanClosingRe = /^\](?<attr>\{[^\}]*\})/d
+
+/**
+ * Determines whether the opening bracket at `pos` starts a Pandoc bracketed
+ * span, i.e., its matching closing bracket is directly followed by a valid
+ * attribute block (`[text]{.class}`). Like Pandoc, such spans take precedence
+ * over citations and wiki links starting at the same bracket, so that e.g.
+ * `[see @key]{.mark}` or `[[@key]]{.mark}` remain spans.
+ *
+ * @param   {InlineContext}  ctx  The inline context
+ * @param   {number}         pos  The document position of the opening bracket
+ *
+ * @return  {boolean}             Whether this bracket opens a bracketed span
+ */
+export function opensBracketedSpan (ctx: InlineContext, pos: number): boolean {
+  const text = ctx.text
+  let depth = 0
+  for (let i = pos - ctx.offset; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '\\') {
+      i++ // Skip escaped characters
+    } else if (ch === '`') {
+      // Brackets inside inline code do not count
+      const ticks = /^`+/.exec(text.slice(i))?.[0] ?? '`'
+      const close = text.indexOf(ticks, i + ticks.length)
+      if (close < 0) {
+        i += ticks.length - 1
+      } else {
+        i = close + ticks.length - 1
+      }
+    } else if (ch === '[') {
+      depth++
+    } else if (ch === ']') {
+      depth--
+      if (depth === 0) {
+        const match = pandocSpanClosingRe.exec(text.slice(i))
+        return match?.groups?.attr !== undefined && isAttributeContent(match.groups.attr.slice(1, -1))
+      }
+    }
+  }
+  return false
+}
 
 const pandocDivOpeningRe = /^(?<mark>:{3,})[ \t]*(?:(?<name>[\w\-.]+)|(?:(?<class>[\w\-.]+)[ \t]+)?(?<attr>\{[^\}]*\}))\s*$/d
 
@@ -28,7 +70,12 @@ export const pandocSpanParser: InlineParser = {
   before: 'Link',
   parse: (ctx, next, pos) => {
     if (next === 91) { // 91 === '['
-      ctx.addDelimiter(PandocSpanDelimiter, pos, pos + 1, true, false)
+      // Only brackets that actually open a span can be matched by a closing
+      // bracket. Otherwise, the closing bracket of a span containing, e.g., a
+      // citation (`[see [@key] there]{.mark}`) would match the inner bracket.
+      if (opensBracketedSpan(ctx, pos)) {
+        ctx.addDelimiter(PandocSpanDelimiter, pos, pos + 1, true, false)
+      }
 
       // Return -1 so that the default link parser can add delimiters
       return -1
