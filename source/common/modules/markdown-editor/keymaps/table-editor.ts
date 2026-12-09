@@ -17,6 +17,7 @@
  */
 
 import { undo, redo } from '@codemirror/commands'
+import { acceptCompletion, closeCompletion, moveCompletionSelection } from '@codemirror/autocomplete'
 import { type Extension } from '@codemirror/state'
 import { type EditorView, keymap } from '@codemirror/view'
 import { addColAfter, addColBefore, moveNextCell, movePrevCell, swapNextCol, swapPrevCol } from '../table-editor/commands/columns'
@@ -26,6 +27,7 @@ import { zettlrKeymap } from '.'
 import { type CustomEditorShortcut, type EditorShortcutName, getCustomShortcut } from './shortcuts'
 import { setAlignment } from '../table-editor/commands/tables'
 import { configField } from '../util/configuration'
+import { acceptCitationCompletion } from '../autocomplete/citations'
 
 /**
  * This command can be used to override the default selectAll functionality.
@@ -69,7 +71,23 @@ export function tableEditorKeymap (mainView: EditorView, customShortcutMap: Cust
   const alignCenter = setAlignment('center')
   const alignRight = setAlignment('right')
 
+  // Autocomplete suggestions (e.g., citations) are shown by the main view, but
+  // while a cell is being edited, keyboard events go to the subview. Forward the
+  // keys that control the suggestion popup to the main view. These commands
+  // only apply while the popup is open, so the keys keep working normally
+  // otherwise.
+  const onMain = (command: (view: EditorView) => boolean) => (_v: EditorView) => command(mainView)
+
   return [
+    keymap.of([
+      { key: 'ArrowDown', run: onMain(moveCompletionSelection(true)) },
+      { key: 'ArrowUp', run: onMain(moveCompletionSelection(false)) },
+      { key: 'PageDown', run: onMain(moveCompletionSelection(true, 'page')) },
+      { key: 'PageUp', run: onMain(moveCompletionSelection(false, 'page')) },
+      { key: 'Enter', run: onMain(config.autocompleteWithEnter ? acceptCompletion : acceptCitationCompletion) },
+      ...(config.autocompleteWithTab ? [{ key: 'Tab', run: onMain(acceptCompletion) }] : []),
+      { key: 'Escape', run: onMain(closeCompletion) }
+    ]),
     // This is a custom keymap that overrides some of the commands of the Zettlr
     // keymap to make them work within table editors.
     keymap.of([

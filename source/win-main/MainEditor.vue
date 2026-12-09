@@ -925,9 +925,11 @@ function maybeHighlightSearchResults (): void {
   transition: 0.2s background-color ease;
   position: relative;
 
-  .cm-editor {
-    .cm-scroller { padding: 50px var(--editor-inline-padding); }
-    .cm-content { min-width: 0; }
+  /* Use child combinators so that these rules only apply to the main editor,
+  not to editors nested within it (e.g., the ones editing table cells). */
+  & > .cm-editor > .cm-scroller {
+    padding: 50px var(--editor-inline-padding);
+    & > .cm-content { min-width: 0; }
   }
 
   &.code-file {
@@ -936,7 +938,7 @@ function maybeHighlightSearchResults (): void {
   }
 
   &.code-file, &.fullscreen {
-    .cm-editor .cm-scroller { padding-block: 0; }
+    & > .cm-editor > .cm-scroller { padding-block: 0; }
   }
 
   &.fullscreen {
@@ -948,7 +950,7 @@ function maybeHighlightSearchResults (): void {
   }
 }
 
-.limit-column-width .main-editor-wrapper .cm-editor .cm-scroller {
+.limit-column-width .main-editor-wrapper > .cm-editor > .cm-scroller {
   /* Center the writing column within its pane and use the available width in narrow splits. */
   padding-inline: max(var(--editor-inline-padding), calc((100% - 80ch) / 2));
 }
