@@ -82,6 +82,29 @@
     box-shadow: 0 6px 24px #0004, 0 2px 6px #0002;
   }
 
+  /* Give autocomplete popups (citations, tags, files, ...) and their info
+  panels the same card style as the citation preview. The list is rounded
+  itself rather than clipped by the tooltip, since the info panel is
+  positioned outside of the tooltip. */
+  .cm-tooltip.cm-tooltip-autocomplete,
+  .cm-tooltip.cm-completionInfo {
+    padding: 0;
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    border-radius: 10px;
+    background-color: #fff;
+    box-shadow: 0 6px 24px #0004, 0 2px 6px #0002;
+  }
+
+  .cm-tooltip.cm-tooltip-autocomplete > ul {
+    border-radius: 9px;
+    padding-block: 4px;
+  }
+
+  .cm-tooltip.cm-completionInfo {
+    padding: 0.5rem 0.75rem;
+    margin-inline: 4px;
+  }
+
   .citation-preview {
     display: grid;
     padding: 0.75rem 1rem;
@@ -321,7 +344,9 @@ body.dark {
     background-color: #333333;
   }
 
-  .cm-editor .cm-tooltip.cm-tooltip-hover:has(> .citation-preview) {
+  .cm-editor .cm-tooltip.cm-tooltip-hover:has(> .citation-preview),
+  .cm-editor .cm-tooltip.cm-tooltip-autocomplete,
+  .cm-editor .cm-tooltip.cm-completionInfo {
     background-color: #2b2b30;
     box-shadow: 0 6px 24px #0008, 0 2px 6px #0005;
   }
