@@ -488,6 +488,7 @@ function updateRow (
       // So, here we enforce that the main selection is definitely somewhere
       // inside the table cell *content*.
       const sel = view.state.selection.main
+      const doc = view.state.doc
       const newFrom = Math.min(Math.max(sel.from, cell.from), cell.to)
       const newTo = Math.min(Math.max(sel.to, cell.from), cell.to)
 
@@ -495,6 +496,12 @@ function updateRow (
       // widget's updateDOM function will be called), so we must wait until that
       // update is complete before we do anything.
       requestAnimationFrame(() => {
+        // A more recent edit or selection can supersede this scheduled mount.
+        if (view.state.doc !== doc || !view.state.selection.main.eq(sel) ||
+          !view.dom.contains(contentWrapper) || EditorView.findFromDOM(contentWrapper) !== null) {
+          return
+        }
+
         if (newFrom !== sel.from || newTo !== sel.to) {
           view.dispatch({ selection: { anchor: newFrom, head: newTo } })
         }

@@ -27,6 +27,7 @@ import { getMainEditorThemes } from '../editor-extension-sets'
 import { darkMode, useDarkModeEditor } from '../theme/dark-mode'
 import { markdownSyntaxHighlighter } from '../theme/syntax'
 import { clickListeners } from '../plugins/click-listeners'
+import { TABLE_WIDGET_WRAPPER_CLASS } from './widget-dom'
 
 /**
  * A transaction filter that ensures that any changes made to the view that
@@ -34,7 +35,7 @@ import { clickListeners } from '../plugins/click-listeners'
  * that they never exceed the cell's boundaries.
  */
 const ensureBoundariesFilter = EditorState.transactionFilter.of((tr) => {
-  if (tr.annotation(syncAnnotation) === true) {
+  if (tr.annotation(syncAnnotation) !== undefined) {
     return tr // Do not mess with synchronizing transactions
   }
 
@@ -223,7 +224,7 @@ export function createSubviewForCell (
     // me: "You knew there was going to be this guy who now keeps peskering me
     // because he can't edit his ten-million line JSON files without waiting
     // three seconds for the changes to be applied to his overweight text file."
-    doc: mainView.state.sliceDoc(),
+    doc: mainView.state.doc,
     selection: mainView.state.selection,
     extensions: [
       // A minimal set of extensions
@@ -273,16 +274,19 @@ export function createSubviewForCell (
  */
 export const subviewUpdatePlugin = ViewPlugin.define(view => ({
   update (u: ViewUpdate) {
-    const cells = [
-      ...view.dom.querySelectorAll('.cm-table-editor-widget td'),
-      ...view.dom.querySelectorAll('.cm-table-editor-widget th')
-    ] as HTMLTableCellElement[]
+    const cells = view.dom.querySelectorAll<HTMLDivElement>(`.${TABLE_WIDGET_WRAPPER_CLASS} .content.editing`)
 
     for (const cell of cells) {
       const subview = EditorView.findFromDOM(cell)
       if (subview !== null) {
         for (const tr of u.transactions) {
-          maybeDispatchToSubview(subview, tr)
+          if (!maybeDispatchToSubview(subview, tr, view)) {
+            // The table widget update that follows will mount a fresh editor
+            // for the active cell using the current document and offsets.
+            subview.dom.parentElement?.classList.remove('editing')
+            subview.destroy()
+            break
+          }
         }
       }
     }

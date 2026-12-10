@@ -14,54 +14,44 @@
  * END HEADER
  */
 
-import { Annotation, Transaction } from '@codemirror/state'
-import { type EditorView } from '@codemirror/view'
+import { Annotation, Transaction, type TransactionSpec } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
 
-/**
- * This syncAnnotation is used to tag all transactions originating from the main
- * EditorView when dispatching them to the subview to ensure they don't get
- * re-emitted.
- */
-export const syncAnnotation = Annotation.define<boolean>()
+/** The view that already applied the transaction. */
+export const syncAnnotation = Annotation.define<EditorView>()
+
+function mirrorAnnotations (tr: Transaction, origin: EditorView): TransactionSpec {
+  return {
+    annotations: syncAnnotation.of(origin),
+    userEvent: tr.annotation(Transaction.userEvent)
+  }
+}
 
 export function dispatchFromSubview (mainView: EditorView): (tr: Transaction, subview: EditorView) => void {
-  return (tr: Transaction, subview: EditorView) => {
+  return (tr, subview) => {
+    const origin = tr.annotation(syncAnnotation)
+    if (origin === undefined && !mainView.state.doc.eq(tr.startState.doc)) {
+      return
+    }
+
     subview.update([tr])
-    if (tr.annotation(syncAnnotation) === undefined && (tr.docChanged || tr.effects.length > 0)) {
-      const annotations: Annotation<any>[] = [syncAnnotation.of(true)]
-      const userEvent = tr.annotation(Transaction.userEvent)
-      if (userEvent !== undefined) {
-        annotations.push(Transaction.userEvent.of(userEvent))
-      }
-      // The TransactionSpecs will be merged, with
-      // the new annotations being appended to the
-      // end of the existing annotations list
-      mainView.dispatch(tr, { annotations })
+    if (origin === undefined && (tr.docChanged || tr.selection !== undefined || tr.effects.length > 0)) {
+      mainView.dispatch(tr, mirrorAnnotations(tr, subview))
     }
   }
 }
 
-/**
-* This function takes a transaction coming from the main EditorView (i.e., the
-* document itself), and applies that transaction to a subview (i.e., an
-* EditorView that only handles editing a single table cell). It does not apply
-* transactions marked as syncAnnotation (because those originate from the
-* subview and thus cannot be applied again), or which neither change nor add
-* effects to the document (effects are only relevant to the main editor).
-*
-* @param  {EditorView}   subview  The subview to have the transaction applied to
-* @param  {Transaction}  tr       The transaction from the main view
-*/
-export function maybeDispatchToSubview (subview: EditorView, tr: Transaction): void {
-  if (tr.annotation(syncAnnotation) === undefined && (tr.docChanged || tr.effects.length > 0)) {
-    const annotations: Annotation<any>[] = [syncAnnotation.of(true)]
-    const userEvent = tr.annotation(Transaction.userEvent)
-    if (userEvent !== undefined) {
-      annotations.push(Transaction.userEvent.of(userEvent))
-    }
-    // The TransactionSpecs will be merged, with
-    // the new annotations being appended to the
-    // end of the existing annotations list
-    subview.dispatch(tr, { annotations })
+/** Returns false when the cell needs to be recreated from the main view. */
+export function maybeDispatchToSubview (subview: EditorView, tr: Transaction, mainView: EditorView): boolean {
+  const origin = tr.annotation(syncAnnotation) ?? mainView
+  if (origin === subview) {
+    return true
   }
+  if (!subview.state.doc.eq(tr.startState.doc)) {
+    return false
+  }
+  if (tr.docChanged || tr.selection !== undefined || tr.effects.length > 0) {
+    subview.dispatch(tr, mirrorAnnotations(tr, origin))
+  }
+  return true
 }
