@@ -196,13 +196,10 @@ module.exports = {
       name: '@electron-forge/plugin-webpack',
       config: {
         mainConfig: './webpack.main.config.js',
-        // Since electron-forge v6.0.0-beta.58, this property controls the CSP
-        // for the development process. Since the defaults by electron-forge are
-        // not suitable for our needs (since they prevent the usage of our
-        // custom safe-file:// protocol), we must manually set this. Here we are
-        // basically copying the CSP from the HTML-files, but with 'unsafe-eval'
-        // added (which webpack needs for the sourcemaps).
-        devContentSecurityPolicy: "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+        // Match the HTML's script policy. The renderer uses separate source maps,
+        // so Webpack can load its bundles without evaluating strings as code.
+        // A script-only policy also leaves safe-file:// previews available.
+        devContentSecurityPolicy: "script-src 'self'",
         // The default port for php-fpm is 9000, and since forge and PHP will
         // collide on every system on which PHP is installed, we change the
         // default ports for both the logger and the dev servers. We have to set
