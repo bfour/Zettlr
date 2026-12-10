@@ -16,7 +16,7 @@
  * END HEADER
  */
 
-import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language'
+import { syntaxHighlighting, defaultHighlightStyle, syntaxTree } from '@codemirror/language'
 import { EditorState, MapMode, StateField, EditorSelection, type ChangeSpec, type Range } from '@codemirror/state'
 import { EditorView, drawSelection, type DecorationSet, Decoration, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import markdownParser from '../parser/markdown-parser'
@@ -28,6 +28,7 @@ import { darkMode, useDarkModeEditor } from '../theme/dark-mode'
 import { markdownSyntaxHighlighter } from '../theme/syntax'
 import { clickListeners } from '../plugins/click-listeners'
 import { TABLE_WIDGET_WRAPPER_CLASS } from './widget-dom'
+import { cellLineBreakDecorations } from './cell-line-breaks'
 
 /**
  * A transaction filter that ensures that any changes made to the view that
@@ -154,6 +155,22 @@ export const hiddenSpanField = StateField.define<hiddenSpanState>({
   provide: f => EditorView.decorations.from(f, (value) => value.decorations)
 })
 
+const cellLineBreaks = StateField.define<DecorationSet>({
+  create (state) {
+    return cellLineBreakDecorations(state, ...state.field(hiddenSpanField).cellRange)
+  },
+  update (decorations, tr) {
+    if (tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
+      return cellLineBreakDecorations(tr.state, ...tr.state.field(hiddenSpanField).cellRange)
+    }
+    return decorations
+  },
+  provide: field => [
+    EditorView.decorations.from(field),
+    EditorView.atomicRanges.of(view => view.state.field(field))
+  ]
+})
+
 /**
  * Creates a set of four decorations that hide the spans before and after the
  * provided cell range. Provide the result of this function to the hiddenSpanField's init method.
@@ -248,6 +265,7 @@ export function createSubviewForCell (
           cellRange: [ cellRange.from, cellRange.to ]
         }
       }),
+      cellLineBreaks,
       ensureBoundariesFilter,
       EditorView.domEventHandlers(clickListeners())
     ]
