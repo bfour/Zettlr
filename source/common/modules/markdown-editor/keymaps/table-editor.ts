@@ -21,7 +21,8 @@ import { acceptCompletion, closeCompletion, moveCompletionSelection } from '@cod
 import { type Extension } from '@codemirror/state'
 import { type EditorView, keymap } from '@codemirror/view'
 import { addColAfter, addColBefore, moveNextCell, movePrevCell, swapNextCol, swapPrevCol } from '../table-editor/commands/columns'
-import { addRowAfter, addRowBefore, moveNextRow, movePrevRow, swapNextRow, swapPrevRow } from '../table-editor/commands/rows'
+import { addRowAfter, addRowBefore, swapNextRow, swapPrevRow } from '../table-editor/commands/rows'
+import { insertCellLineBreak } from '../table-editor/cell-line-breaks'
 import { hiddenSpanField } from '../table-editor/subview'
 import { zettlrKeymap } from '.'
 import { type CustomEditorShortcut, type EditorShortcutName, getCustomShortcut } from './shortcuts'
@@ -91,17 +92,8 @@ export function tableEditorKeymap (mainView: EditorView, customShortcutMap: Cust
     // This is a custom keymap that overrides some of the commands of the Zettlr
     // keymap to make them work within table editors.
     keymap.of([
-      // Prevent programmatic insertion of newlines by disabling some
-      // keybindings (except Enter which should move the cursor to the next
-      // row if possible)
-      {
-        key: 'Enter',
-        // NOTE: "?? true" ensures no other keybinding will be called after this.
-        // This prevents the default behavior of inserting a newline character.
-        run: _v => moveNextRow(mainView) ?? true,
-        shift: _v => movePrevRow(mainView) ?? true
-      },
-      // Same for these two commands which disables these keybindings.
+      // A pipe table row must stay on one Markdown source line.
+      { key: 'Enter', run: insertCellLineBreak, shift: insertCellLineBreak },
       { key: 'Ctrl-Enter', run: _v => true },
       { key: 'Mod-Enter', run: _v => true },
       // Map the undo/redo keys to the main view
