@@ -46,7 +46,7 @@ describe('Document comments', () => {
 })
 
 describe('Preview comments and annotations', () => {
-  it('hides comment ranges until selected and preserves surrounding prose', () => {
+  it('marks hidden comments and reveals their source when selected', () => {
     const doc = 'Text <!-- note -->.\n\n<!-- multiline\ncomment --> trailing prose'
     const state = EditorState.create({ doc, extensions: [ markdown(), documentCommentsField, renderComments ] })
     const [ inline, block ] = state.field(documentCommentsField)
@@ -54,10 +54,24 @@ describe('Preview comments and annotations', () => {
       [ inline.from, inline.to ],
       [ block.from, block.to ]
     ])
+    const marker = state.field(commentDecorations).iter().value?.spec.widget?.toDOM()
+    const button = marker?.querySelector('button')
+    assert.ok(button)
+    assert.equal(button.getAttribute('aria-label'), 'Comment')
+    assert.equal(button.popoverTargetElement?.textContent, 'note')
 
     const selected = state.update({ selection: { anchor: inline.from, head: inline.to } }).state
     assert.deepEqual(decoratedRanges(selected), [[ block.from, block.to ]])
     assert.ok(state.sliceDoc(block.to).includes('trailing prose'))
+  })
+
+  it('displays comment markup as plain text in the preview', () => {
+    const doc = 'Text <!-- <b>note</b> -->.'
+    const state = EditorState.create({ doc, extensions: [ markdown(), documentCommentsField, renderComments ] })
+    const marker = state.field(commentDecorations).iter().value?.spec.widget?.toDOM()
+    const preview = marker?.querySelector('.cm-comment-preview')
+    assert.equal(preview?.textContent, '<b>note</b>')
+    assert.equal(preview?.children.length, 0)
   })
 
   it('stores the note separately and maps its span through edits and undo', () => {
@@ -68,7 +82,7 @@ describe('Preview comments and annotations', () => {
     assert.deepEqual(comment.anchor, { from: 4, to: 17 })
     assert.equal(state.sliceDoc(4, 17), 'selected span')
     assert.equal(comment.text, 'Review this -->\nsecond line')
-    assert.deepEqual(decoratedRanges(state), [[ 4, 17 ], [ comment.from - 1, comment.to ]])
+    assert.deepEqual(decoratedRanges(state), [[ 4, 17 ], [ 17, 17 ], [ comment.from - 1, comment.to ]])
 
     state = state.update({ changes: [
       { from: 0, insert: 'Before ' },
