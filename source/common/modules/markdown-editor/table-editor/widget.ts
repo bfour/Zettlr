@@ -30,6 +30,7 @@ import { configField } from '../util/configuration'
 import { interceptAnchorClicks } from './util/anchor-callbacks'
 import openMarkdownLink from '../util/open-markdown-link'
 import { sanitizeHTML } from 'source/common/util/sanitize-html'
+import { getTableNodes } from './util/table-nodes'
 import makeValidUri from 'source/common/util/make-valid-uri'
 import { pathDirname } from 'source/common/util/renderer-path-polyfill'
 
@@ -260,9 +261,7 @@ export class TableWidget extends WidgetType {
     // the markdown text outside of the loop
     const markdown = state.sliceDoc()
 
-    const newDecos: Array<Range<Decoration>> = tree
-      // Get all Table nodes in the document
-      .topNode.getChildren('Table')
+    const newDecos: Array<Range<Decoration>> = getTableNodes(tree)
       .map(node => {
         return { node, ast: parseTableNode(node, markdown) }
       })
