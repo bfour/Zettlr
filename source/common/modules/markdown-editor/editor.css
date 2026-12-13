@@ -71,6 +71,57 @@
     max-width: 800px;
   }
 
+  button.cm-comment-marker {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.65em;
+    block-size: 1.4em;
+    margin-inline: 0.15em;
+    padding: 0;
+    vertical-align: middle;
+    color: inherit;
+    background-color: color-mix(in srgb, #e5a624 22%, transparent);
+    border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+    border-radius: 4px;
+    font: inherit;
+    cursor: pointer;
+
+    cds-icon {
+      inline-size: 1em;
+      block-size: 1em;
+    }
+
+    &:hover {
+      background-color: color-mix(in srgb, #e5a624 38%, transparent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--system-accent-color, currentColor);
+      outline-offset: 2px;
+    }
+  }
+
+  .cm-comment-preview {
+    position: fixed;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    inset: auto;
+    box-sizing: border-box;
+    max-inline-size: min(32rem, calc(100vw - 24px));
+    max-block-size: min(22rem, 55vh);
+    margin: 0.35rem 0;
+    padding: 0.65rem 0.85rem;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    user-select: text;
+    color: #242428;
+    background-color: #fff;
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    border-radius: 8px;
+    box-shadow: 0 6px 24px #0004, 0 2px 6px #0002;
+  }
+
   .cm-tooltip.cm-tooltip-hover:has(> .citation-preview) {
     padding: 0;
     max-width: min(36rem, calc(100vw - 24px));
@@ -347,6 +398,12 @@ body.dark {
   .cm-editor .cm-tooltip.cm-tooltip-hover:has(> .citation-preview),
   .cm-editor .cm-tooltip.cm-tooltip-autocomplete,
   .cm-editor .cm-tooltip.cm-completionInfo {
+    background-color: #2b2b30;
+    box-shadow: 0 6px 24px #0008, 0 2px 6px #0005;
+  }
+
+  .cm-editor .cm-comment-preview {
+    color: #f0f0f3;
     background-color: #2b2b30;
     box-shadow: 0 6px 24px #0008, 0 2px 6px #0005;
   }
