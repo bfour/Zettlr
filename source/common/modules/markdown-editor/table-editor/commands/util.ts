@@ -19,6 +19,7 @@ import type { EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import type { Table } from 'source/common/modules/markdown-utils/markdown-ast'
 import { parseTableNode } from 'source/common/modules/markdown-utils/markdown-ast/parse-table-node'
+import { getTableNodes } from '../util/table-nodes'
 
 /**
  * Describes a cell offset struct returned by `getTableCellOffsets`. It contains
@@ -274,8 +275,7 @@ export function mapSelectionsWithTables<T> (
   target: EditorView,
   callback: (ctx: SelectionTableContext) => T|undefined
 ): T[] {
-  // TODO: Is not recursive! Need to iter!
-  const tableNodes = syntaxTree(target.state).topNode.getChildren('Table')
+  const tableNodes = getTableNodes(syntaxTree(target.state))
 
   // First, collect all tables and their contained selections, since there may
   // be multiple selections in each table. This ensures that each table will
