@@ -29,6 +29,14 @@ import { markdownSyntaxHighlighter } from '../theme/syntax'
 import { clickListeners } from '../plugins/click-listeners'
 import { TABLE_WIDGET_WRAPPER_CLASS } from './widget-dom'
 import { cellLineBreakDecorations } from './cell-line-breaks'
+import { pipeTableLayout } from './util/pipe-table-layout'
+
+const initialCellText = new WeakMap<EditorView, string>()
+
+export function tableCellWasEdited (view: EditorView): boolean {
+  const [ from, to ] = view.state.field(hiddenSpanField).cellRange
+  return initialCellText.get(view) !== view.state.sliceDoc(from, to)
+}
 
 /**
  * A transaction filter that ensures that any changes made to the view that
@@ -278,6 +286,7 @@ export function createSubviewForCell (
     // view.
     dispatch: dispatchFromSubview(mainView)
   })
+  initialCellText.set(subview, state.sliceDoc(cellRange.from, cellRange.to))
 
   // We must delay the subview focusing until the DOM has been updated and any
   // other callbacks and event listeners have been attached. We achieve this
@@ -298,7 +307,9 @@ export const subviewUpdatePlugin = ViewPlugin.define(view => ({
       const subview = EditorView.findFromDOM(cell)
       if (subview !== null) {
         for (const tr of u.transactions) {
-          if (!maybeDispatchToSubview(subview, tr, view)) {
+          // Recreate the cell after changing padding so its frozen boundaries
+          // continue to hide whitespace outside the cell's editable content.
+          if (tr.annotation(pipeTableLayout) === true || !maybeDispatchToSubview(subview, tr, view)) {
             // The table widget update that follows will mount a fresh editor
             // for the active cell using the current document and offsets.
             subview.dom.parentElement?.classList.remove('editing')

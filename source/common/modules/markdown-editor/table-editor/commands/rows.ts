@@ -16,7 +16,8 @@
 
 import { type SelectionRange, EditorSelection, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { findColumnIndexByRange, findRowIndexByRange, getRowIndicesByRanges, isGridTableDelimRow, isPipeTableDelimRow, mapSelectionsWithTables } from './util'
+import { pipeTableColumnWidths } from '@common/util/build-pipe-markdown-table'
+import { findColumnIndexByRange, findRowIndexByRange, getRowIndicesByRanges, isGridTableDelimRow, isPipeTableDelimRow, mapSelectionsWithTables, type SelectionTableContext } from './util'
 
 /**
  * This command takes all editor selections and moves those within tables to the
@@ -221,6 +222,16 @@ export function swapPrevRow (target: EditorView): boolean {
   }
 }
 
+function emptyPipeRow (ctx: SelectionTableContext, column: number): { text: string, cursor: number } {
+  const widths = pipeTableColumnWidths(ctx.tableAST.rows.map(row => row.cells.map(cell => cell.textContent)))
+  const cells = widths.map(width => ' '.repeat(width + 2))
+  const before = cells.slice(0, column)
+  return {
+    text: `|${cells.join('|')}|`,
+    cursor: 1 + before.reduce((length, cell) => length + cell.length + 1, 0) + Math.ceil(cells[column].length / 2)
+  }
+}
+
 /**
  * Adds a row to a table after the one the cursor is in.
  *
@@ -233,37 +244,25 @@ export function addRowAfter (target: EditorView): boolean {
     const focusRange = ctx.ranges[0]
     const thisLine = target.state.doc.lineAt(focusRange.head)
     if (ctx.tableAST.tableType === 'pipe') {
-      // Did the user select the divider? The second check is necessary as the
-      // regex also matches empty lines
-      if (isPipeTableDelimRow(thisLine.text)) {
+      const delimiter = ctx.tableNode.getChild('TableDelimiter')
+      if (delimiter === null) {
         return undefined
       }
-
-      const lineCount = target.state.doc.lines
-      let isHeader = false
-      let nextLine = thisLine.number < lineCount ? target.state.doc.line(thisLine.number + 1) : undefined
-      if (nextLine !== undefined && isPipeTableDelimRow(nextLine.text) && nextLine.number < lineCount) {
-        // Next line is the header, so we have to add a line thereafter
-        isHeader = true
+      const delimiterLine = target.state.doc.lineAt(delimiter.from)
+      if (thisLine.number === delimiterLine.number) {
+        return undefined
       }
-
-      const newRow = thisLine.text.replace(/[^\s\|]/g, '')
-      // The new row begins right after the inserted newline character
-      const newRowStart = (isHeader && nextLine !== undefined ? nextLine.to : thisLine.to) + 1
-      // Place the selection at the same column in the new row, clamped to its
-      // length. The new row can be shorter than the current one (cell contents
-      // are removed), so the same column may lie past its end.
-      const anchorOffset = Math.max(0, Math.min(focusRange.anchor - thisLine.from, newRow.length))
-      const headOffset = Math.max(0, Math.min(focusRange.head - thisLine.from, newRow.length))
+      const insertionLine = thisLine.number < delimiterLine.number ? delimiterLine : thisLine
+      const column = findColumnIndexByRange(focusRange, ctx.offsets.outer) ??
+        (focusRange.head === thisLine.to ? ctx.tableAST.rows[0].cells.length - 1 : 0)
+      const row = emptyPipeRow(ctx, column)
+      const indent = thisLine.text.match(/^ */)![0]
 
       return {
-        selection: {
-          anchor: newRowStart + anchorOffset,
-          head: newRowStart + headOffset
-        },
+        selection: { anchor: insertionLine.to + 1 + indent.length + row.cursor },
         changes: {
-          from: isHeader && nextLine !== undefined ? nextLine.to : thisLine.to,
-          insert: '\n' + newRow
+          from: insertionLine.to,
+          insert: '\n' + indent + row.text
         }
       }
     } else {
@@ -280,9 +279,6 @@ export function addRowAfter (target: EditorView): boolean {
     }
   })
 
-  // What we should do here (and in addRowBefore) is stupidly simple: Just take
-  // the current row (grid tables = this + next one), remove every character between
-  // the pipes and put it after the row. Maybe even works without the forEveryTable thing
   if (tr.length > 0) {
     target.dispatch(...tr)
     return true
@@ -319,12 +315,14 @@ export function addRowBefore (target: EditorView): boolean {
         return undefined // Seems like a malformed table that ends with the delim
       }
 
+      const column = findColumnIndexByRange(focusRange, ctx.offsets.outer) ?? 0
+      const row = emptyPipeRow(ctx, column)
+      const indent = thisLine.text.match(/^ */)![0]
       return {
-        // Keep the cursor which will end up at the correct position
-        selection: { anchor: focusRange.anchor, head: focusRange.head },
+        selection: { anchor: thisLine.from + indent.length + row.cursor },
         changes: {
           from: thisLine.from,
-          insert: thisLine.text.replace(/[^\s\|]/g, '') + '\n'
+          insert: indent + row.text + '\n'
         }
       }
     } else {
@@ -343,9 +341,6 @@ export function addRowBefore (target: EditorView): boolean {
     }
   })
 
-  // What we should do here (and in addRowBefore) is stupidly simple: Just take
-  // the current row (grid tables = this + next one), remove every character between
-  // the pipes and put it after the row. Maybe even works without the forEveryTable thing
   if (tr.length > 0) {
     target.dispatch(...tr)
     return true

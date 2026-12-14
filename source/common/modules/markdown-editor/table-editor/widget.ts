@@ -21,7 +21,7 @@ import type { SyntaxNode } from '@lezer/common'
 import type { TableRow, Table, TableCell } from '../../markdown-utils/markdown-ast'
 import { parseTableNode } from '../../markdown-utils/markdown-ast/parse-table-node'
 import { nodeToHTML } from '../../markdown-utils/markdown-to-html'
-import { createSubviewForCell, hiddenSpanField } from './subview'
+import { createSubviewForCell, hiddenSpanField, tableCellWasEdited } from './subview'
 import { getCoordinatesForRange } from './commands/util'
 import { generateColumnControls, generateEmptyTableWidgetElement, generateRowControls, tableTD, tableTH, tableTR } from './widget-dom'
 import { displayTableContextMenu } from './context-menu'
@@ -31,6 +31,7 @@ import { interceptAnchorClicks } from './util/anchor-callbacks'
 import openMarkdownLink from '../util/open-markdown-link'
 import { sanitizeHTML } from 'source/common/util/sanitize-html'
 import { getTableNodes } from './util/table-nodes'
+import { alignEditedPipeTable } from './util/pipe-table-layout'
 import makeValidUri from 'source/common/util/make-valid-uri'
 import { pathDirname } from 'source/common/util/renderer-path-polyfill'
 
@@ -460,6 +461,9 @@ function updateRow (
     const [ subviewFrom, subviewTo ] = subview?.state.field(hiddenSpanField).cellRange ?? [ -1, -1 ]
 
     if (subview !== null && !selectionInCell) {
+      if (tableCellWasEdited(subview)) {
+        alignEditedPipeTable(view, cell.from)
+      }
       subview.destroy()
       contentWrapper.classList.remove('editing')
       const { zknLinkFormat } = view.state.field(configField)

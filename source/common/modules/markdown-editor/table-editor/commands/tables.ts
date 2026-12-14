@@ -18,6 +18,7 @@ import type { EditorView } from '@codemirror/view'
 import { findColumnIndexByRange, getDelimiterLineCellOffsets, mapSelectionsWithTables } from './util'
 import { EditorSelection, type ChangeSpec, type TransactionSpec } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { pipeTableLayout, pipeTableLayoutChanges } from '../util/pipe-table-layout'
 
 /**
  * Utility function that will return a CodeMirror command based on the `which`
@@ -127,6 +128,11 @@ export function alignTables (target: EditorView, pos?: number): boolean {
       return
     }
 
+    if (ctx.tableAST.tableType === 'pipe') {
+      const changes = pipeTableLayoutChanges(target.state, ctx.tableNode, ctx.tableAST)
+      return changes.length > 0 ? { changes, annotations: pipeTableLayout.of(true) } : undefined
+    }
+
     const cellContents = ctx.tableAST.rows.map(row => {
       return row.cells.map(cell => target.state.sliceDoc(cell.from, cell.to).trim())
     })
@@ -182,8 +188,6 @@ export function alignTables (target: EditorView, pos?: number): boolean {
 
     const newRows = newContents.map(row => '|' + row.join('|') + '|')
     newRows.splice(1, 0, '|' + delimRow.join('|') + '|')
-
-    console.log({ cellContents, newRows, newContents, cellSizes, targetColumnSizes })
 
     return {
       changes: {
