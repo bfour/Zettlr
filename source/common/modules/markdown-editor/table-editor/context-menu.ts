@@ -7,7 +7,7 @@ import { copyAsHTML, copyAsPlain, cut, paste, pasteAsPlain } from '../util/copy-
 import { selectAllCommand } from '../keymaps/table-editor'
 import { addRowAfter, addRowBefore, clearRow, deleteRow, swapNextRow, swapPrevRow } from './commands/rows'
 import { addColAfter, addColBefore, clearCol, deleteCol, swapNextCol, swapPrevCol } from './commands/columns'
-import { clearTable, deleteTable, setAlignment } from './commands/tables'
+import { clearTable, deleteTable, normalizeTablePadding, setAlignment } from './commands/tables'
 import { type EditorShortcutName, getCustomShortcut } from '../keymaps/shortcuts'
 import { configField } from '../util/configuration'
 import { cmShortcutToElectron } from 'source/common/util/shortcuts'
@@ -211,6 +211,11 @@ export function displayTableContextMenu (event: MouseEvent, mainView: EditorView
       type: 'submenu',
       label: trans('Table'),
       submenu: [
+        {
+          type: 'normal',
+          label: trans('Normalize cell padding'),
+          action () { normalizeTablePadding(mainView) }
+        },
         {
           type: 'normal',
           label: trans('Clear table'),

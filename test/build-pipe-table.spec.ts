@@ -3,7 +3,7 @@
  * @ignore
  * BEGIN HEADER
  *
- * Contains:        gridParser tests
+ * Contains:        Pipe table builder tests
  * CVM-Role:        TESTING
  * Maintainer:      Hendrik Erz
  * License:         GNU GPL v3
@@ -13,9 +13,6 @@
  * END HEADER
  */
 
-// NOTE: This is the opposite of the parse-grid-table tester. The only difference
-// is that the grid table builder only uses up as much space as necessary, while
-// the parser can work with "too much" space well.
 import { deepStrictEqual } from 'assert'
 import { buildPipeMarkdownTable } from 'source/common/util/build-pipe-markdown-table'
 
@@ -26,9 +23,9 @@ const tableResults: string[] = []
 * TABLE ONE
 */
 tableResults.push(`\
-|   |   |
-|:--|:--|
-|   |   |`)
+|  |  |
+| :--- | :--- |
+|  |  |`)
 
 table.push({
   ast: [
@@ -42,10 +39,10 @@ table.push({
 * TABLE TWO
 */
 tableResults.push(`\
-|   |   |   |   |
-|:--|:--|:--|:--|
-|   |   |   |   |
-|   |   |   |   |`)
+|  |  |  |  |
+| :--- | :--- | :--- | :--- |
+|  |  |  |  |
+|  |  |  |  |`)
 
 table.push({
   ast: [
@@ -60,9 +57,9 @@ table.push({
 * TABLE THREE
 */
 tableResults.push(`\
-| Left   | Centered |  Right |
-|:-------|:--------:|-------:|
-| Col. 1 |  Col. 2  | Col. 3 |`)
+| Left | Centered | Right |
+| :--- | :---: | ---: |
+| Col. 1 | Col. 2 | Col. 3 |`)
 
 table.push({
   ast: [
@@ -77,8 +74,8 @@ table.push({
 */
 tableResults.push(`\
 | One | Two | Three | Four | Five |
-|:----|-----|:-----:|------|-----:|
-| 1   | 2   |   3   | 4    |    5 |`)
+| :--- | --- | :---: | --- | ---: |
+| 1 | 2 | 3 | 4 | 5 |`)
 
 table.push({
   ast: [
@@ -88,7 +85,7 @@ table.push({
   colAlignments: [ 'left', null, 'center', null, 'right' ]
 })
 
-describe('TableEditor#buildGrid()', function () {
+describe('buildPipeMarkdownTable()', function () {
   for (let i = 0; i < table.length; i++) {
     it(`Should build test table ${i + 1} correctly`, function () {
       const { ast, colAlignments } = table[i]

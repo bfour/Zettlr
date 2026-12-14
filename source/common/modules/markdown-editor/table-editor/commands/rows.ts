@@ -14,9 +14,10 @@
  * END HEADER
  */
 
-import { type SelectionRange, EditorSelection, type TransactionSpec } from '@codemirror/state'
+import { type Line, type SelectionRange, EditorSelection, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { findColumnIndexByRange, findRowIndexByRange, getRowIndicesByRanges, isGridTableDelimRow, isPipeTableDelimRow, mapSelectionsWithTables } from './util'
+import { buildPipeMarkdownRow } from '@common/util/build-pipe-markdown-table'
+import { findColumnIndexByRange, findRowIndexByRange, getRowIndicesByRanges, isGridTableDelimRow, isPipeTableDelimRow, mapSelectionsWithTables, type SelectionTableContext } from './util'
 
 /**
  * This command takes all editor selections and moves those within tables to the
@@ -221,6 +222,19 @@ export function swapPrevRow (target: EditorView): boolean {
   }
 }
 
+function emptyPipeRow (ctx: SelectionTableContext, line: Line): { text: string, cursorOffset: number } {
+  const columnCount = ctx.tableAST.alignment.length
+  const head = ctx.ranges[0].head
+  const row = ctx.tableAST.rows.find(row => line.from <= row.from && row.from <= line.to)
+  const rowStart = row?.from ?? line.from
+  const prefix = line.text.slice(0, rowStart - line.from)
+  const column = findColumnIndexByRange(ctx.ranges[0], ctx.offsets.outer) ??
+    (head <= rowStart ? 0 : columnCount - 1)
+  const text = prefix + buildPipeMarkdownRow(Array<string>(columnCount).fill(''))
+  // Each blank cell is two spaces and a pipe. Put the cursor between the spaces.
+  return { text, cursorOffset: prefix.length + column * 3 + 2 }
+}
+
 /**
  * Adds a row to a table after the one the cursor is in.
  *
@@ -233,38 +247,17 @@ export function addRowAfter (target: EditorView): boolean {
     const focusRange = ctx.ranges[0]
     const thisLine = target.state.doc.lineAt(focusRange.head)
     if (ctx.tableAST.tableType === 'pipe') {
-      // Did the user select the divider? The second check is necessary as the
-      // regex also matches empty lines
-      if (isPipeTableDelimRow(thisLine.text)) {
+      const delimiter = ctx.tableNode.getChild('TableDelimiter')!
+      const delimiterLine = target.state.doc.lineAt(delimiter.from)
+      if (thisLine.number === delimiterLine.number) {
         return undefined
       }
 
-      const lineCount = target.state.doc.lines
-      let isHeader = false
-      let nextLine = thisLine.number < lineCount ? target.state.doc.line(thisLine.number + 1) : undefined
-      if (nextLine !== undefined && isPipeTableDelimRow(nextLine.text) && nextLine.number < lineCount) {
-        // Next line is the header, so we have to add a line thereafter
-        isHeader = true
-      }
-
-      const newRow = thisLine.text.replace(/[^\s\|]/g, '')
-      // The new row begins right after the inserted newline character
-      const newRowStart = (isHeader && nextLine !== undefined ? nextLine.to : thisLine.to) + 1
-      // Place the selection at the same column in the new row, clamped to its
-      // length. The new row can be shorter than the current one (cell contents
-      // are removed), so the same column may lie past its end.
-      const anchorOffset = Math.max(0, Math.min(focusRange.anchor - thisLine.from, newRow.length))
-      const headOffset = Math.max(0, Math.min(focusRange.head - thisLine.from, newRow.length))
-
+      const { text, cursorOffset } = emptyPipeRow(ctx, thisLine)
+      const from = thisLine.number + 1 === delimiterLine.number ? delimiterLine.to : thisLine.to
       return {
-        selection: {
-          anchor: newRowStart + anchorOffset,
-          head: newRowStart + headOffset
-        },
-        changes: {
-          from: isHeader && nextLine !== undefined ? nextLine.to : thisLine.to,
-          insert: '\n' + newRow
-        }
+        selection: { anchor: from + 1 + cursorOffset },
+        changes: { from, insert: '\n' + text }
       }
     } else {
       // Grid table
@@ -280,9 +273,6 @@ export function addRowAfter (target: EditorView): boolean {
     }
   })
 
-  // What we should do here (and in addRowBefore) is stupidly simple: Just take
-  // the current row (grid tables = this + next one), remove every character between
-  // the pipes and put it after the row. Maybe even works without the forEveryTable thing
   if (tr.length > 0) {
     target.dispatch(...tr)
     return true
@@ -311,21 +301,18 @@ export function addRowBefore (target: EditorView): boolean {
         return undefined
       }
 
-      // Did the user select the divider? If so, move thisLine one below so that
-      // the following checks correctly add rows.
-      if (isPipeTableDelimRow(thisLine.text) && thisLine.number < nLines) {
+      const delimiter = ctx.tableNode.getChild('TableDelimiter')!
+      if (thisLine.number === target.state.doc.lineAt(delimiter.from).number) {
+        if (thisLine.to >= ctx.tableAST.to || thisLine.number >= nLines) {
+          return undefined
+        }
         thisLine = target.state.doc.line(thisLine.number + 1)
-      } else if (isPipeTableDelimRow(thisLine.text)) {
-        return undefined // Seems like a malformed table that ends with the delim
       }
 
+      const { text, cursorOffset } = emptyPipeRow(ctx, thisLine)
       return {
-        // Keep the cursor which will end up at the correct position
-        selection: { anchor: focusRange.anchor, head: focusRange.head },
-        changes: {
-          from: thisLine.from,
-          insert: thisLine.text.replace(/[^\s\|]/g, '') + '\n'
-        }
+        selection: { anchor: thisLine.from + cursorOffset },
+        changes: { from: thisLine.from, insert: text + '\n' }
       }
     } else {
       // Grid table
@@ -343,9 +330,6 @@ export function addRowBefore (target: EditorView): boolean {
     }
   })
 
-  // What we should do here (and in addRowBefore) is stupidly simple: Just take
-  // the current row (grid tables = this + next one), remove every character between
-  // the pipes and put it after the row. Maybe even works without the forEveryTable thing
   if (tr.length > 0) {
     target.dispatch(...tr)
     return true

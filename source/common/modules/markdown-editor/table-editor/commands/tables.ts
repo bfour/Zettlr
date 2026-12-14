@@ -18,6 +18,7 @@ import type { EditorView } from '@codemirror/view'
 import { findColumnIndexByRange, getDelimiterLineCellOffsets, mapSelectionsWithTables } from './util'
 import { EditorSelection, type ChangeSpec, type TransactionSpec } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { buildPipeMarkdownRow } from '@common/util/build-pipe-markdown-table'
 
 /**
  * Utility function that will return a CodeMirror command based on the `which`
@@ -120,6 +121,58 @@ export function deleteTable (target: EditorView): boolean {
   }
 }
 
+/** Removes padding from pipe tables without changing cell content or alignment. */
+export function normalizeTablePadding (target: EditorView): boolean {
+  const { state } = target
+  const changes = mapSelectionsWithTables<ChangeSpec[]>(target, ({ tableAST, tableNode }) => {
+    if (tableAST.tableType !== 'pipe') {
+      return undefined
+    }
+
+    const edits: Array<{ from: number, to: number, insert: string }> = []
+    for (const row of tableAST.rows) {
+      for (const { from, to, padding } of row.cells) {
+        // Respect optional outer pipes and preserve any indentation.
+        const left = state.sliceDoc(Math.max(0, padding.from - 1), padding.from) === '|'
+        const right = state.sliceDoc(padding.to, Math.min(state.doc.length, padding.to + 1)) === '|'
+        if (from === to && left && right) {
+          edits.push({ from: padding.from, to: padding.to, insert: '  ' })
+        } else {
+          if (left) {
+            edits.push({ from: padding.from, to: from, insert: ' ' })
+          }
+          if (right) {
+            edits.push({ from: to, to: padding.to, insert: ' ' })
+          }
+        }
+      }
+    }
+
+    const delimiter = tableNode.getChild('TableDelimiter')
+    if (delimiter !== null) {
+      const { from, to } = delimiter
+      const text = state.sliceDoc(from, to)
+      const cells = text.split('|')
+      const insert = cells.map((cell, index) => {
+        const content = cell.trim()
+        if (!/^:?-+:?$/.test(content)) {
+          return cell
+        }
+        return (index === 0 ? '' : ' ') + content + (index === cells.length - 1 ? '' : ' ')
+      }).join('|')
+      edits.push({ from, to, insert })
+    }
+
+    return edits.filter(({ from, to, insert }) => state.sliceDoc(from, to) !== insert)
+  }).flat()
+
+  if (changes.length === 0) {
+    return false
+  }
+  target.dispatch({ changes })
+  return true
+}
+
 // Utility/Helper function that adds appropriate spacing
 export function alignTables (target: EditorView, pos?: number): boolean {
   const tr = mapSelectionsWithTables<TransactionSpec>(target, ctx => {
@@ -137,7 +190,7 @@ export function alignTables (target: EditorView, pos?: number): boolean {
 
     const targetColumnSizes = []
     for (let i = 0; i < cellSizes[0].length; i++) {
-      targetColumnSizes.push(Math.max(...cellSizes.map(row => row[i])) + 2)
+      targetColumnSizes.push(Math.max(3, ...cellSizes.map(row => row[i])) + 2)
     }
 
     const newContents: string[][] = []
@@ -163,27 +216,24 @@ export function alignTables (target: EditorView, pos?: number): boolean {
 
     const delimRow: string[] = []
     for (let i = 0; i < ctx.tableAST.alignment.length; i++) {
-      const size = targetColumnSizes[i]
-      // ensure that each delimiter contains at least 3 characters
+      const size = targetColumnSizes[i] - 2
       switch (ctx.tableAST.alignment[i]) {
         case 'left':
-          delimRow.push(':' + '-'.repeat(Math.max(size - 1, 2)))
+          delimRow.push(':' + '-'.repeat(size - 1))
           break
         case 'right':
-          delimRow.push('-'.repeat(Math.max(size - 1, 2)) + ':')
+          delimRow.push('-'.repeat(size - 1) + ':')
           break
         case 'center':
-          delimRow.push(':' + '-'.repeat(Math.max(size - 2, 1)) + ':')
+          delimRow.push(':' + '-'.repeat(size - 2) + ':')
           break
         default:
-          delimRow.push('-'.repeat(Math.max(size, 3)))
+          delimRow.push('-'.repeat(size))
       }
     }
 
     const newRows = newContents.map(row => '|' + row.join('|') + '|')
-    newRows.splice(1, 0, '|' + delimRow.join('|') + '|')
-
-    console.log({ cellContents, newRows, newContents, cellSizes, targetColumnSizes })
+    newRows.splice(1, 0, buildPipeMarkdownRow(delimRow))
 
     return {
       changes: {
