@@ -39,6 +39,20 @@ export default function getMenu (
   _setCheckboxState: (id: string, val: boolean) => void
 ): MenuItemConstructorOptions[] {
   const useGuiZoom = config.get('system.zoomBehavior') === 'gui'
+  const zoomInItem: MenuItemConstructorOptions = {
+    id: 'menu.zoom_in',
+    label: trans('Zoom in'),
+    accelerator: 'Ctrl+Plus',
+    role: useGuiZoom ? 'zoomIn' : undefined,
+    click: useGuiZoom ? undefined : zoomIn(config)
+  }
+  const zoomOutItem: MenuItemConstructorOptions = {
+    id: 'menu.zoom_out',
+    label: trans('Zoom out'),
+    accelerator: 'Ctrl+-',
+    role: useGuiZoom ? 'zoomOut' : undefined,
+    click: useGuiZoom ? undefined : zoomOut(config)
+  }
   const updateMenuItem: MenuItemConstructorOptions = {
     id: 'menu.update',
     label: trans('Check for updates'),
@@ -513,20 +527,12 @@ export default function getMenu (
           enabled: useGuiZoom,
           role: (useGuiZoom) ? 'resetZoom' : undefined
         },
-        {
-          id: 'menu.zoom_in',
-          label: trans('Zoom in'),
-          accelerator: 'Ctrl+Plus',
-          role: (useGuiZoom) ? 'zoomIn' : undefined,
-          click: (useGuiZoom) ? undefined : zoomIn(config)
-        },
-        {
-          id: 'menu.zoom_out',
-          label: trans('Zoom out'),
-          accelerator: 'Ctrl+-',
-          role: (useGuiZoom) ? 'zoomOut' : undefined,
-          click: (useGuiZoom) ? undefined : zoomOut(config)
-        },
+        zoomInItem,
+        zoomOutItem,
+        // Electron registers the equals and keypad keys separately from Plus and Minus.
+        { ...zoomInItem, id: undefined, accelerator: 'Ctrl+=', visible: false },
+        { ...zoomInItem, id: undefined, accelerator: 'Ctrl+numadd', visible: false },
+        { ...zoomOutItem, id: undefined, accelerator: 'Ctrl+numsub', visible: false },
         {
           type: 'separator'
         },
