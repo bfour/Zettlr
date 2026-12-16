@@ -287,6 +287,53 @@ export function createSubviewForCell (
 }
 
 /**
+ * Returns the subview that currently edits the table cell containing the main
+ * view's cursor, if any.
+ *
+ * @param   {EditorView}       mainView  The main view
+ *
+ * @return  {EditorView|null}            The subview, or null
+ */
+function findSubviewAtCursor (mainView: EditorView): EditorView|null {
+  const { head } = mainView.state.selection.main
+  const cells = mainView.dom.querySelectorAll<HTMLDivElement>(`.${TABLE_WIDGET_WRAPPER_CLASS} .content.editing`)
+
+  for (const cell of cells) {
+    const subview = EditorView.findFromDOM(cell)
+    const cellRange = subview?.state.field(hiddenSpanField, false)?.cellRange
+    if (subview === null || cellRange === undefined) {
+      continue
+    }
+
+    if (head >= cellRange[0] && head <= cellRange[1]) {
+      return subview
+    }
+  }
+
+  return null
+}
+
+/**
+ * Hands focus back to the cell editor if the main view receives focus while
+ * its cursor is in a table cell that is being edited. This happens, for
+ * example, when other parts of the app call `focus()` on the main editor.
+ * Without this, the main view would draw its own cursor across the table cell
+ * and receive any further keyboard input instead of the cell editor.
+ */
+export const returnFocusToCellEditor = EditorView.domEventHandlers({
+  focus (_event, view) {
+    // Wait until the main view has finished handling the focus, and until
+    // any click that caused it has moved the cursor.
+    setTimeout(() => {
+      if (view.hasFocus) {
+        findSubviewAtCursor(view)?.focus()
+      }
+    }, 0)
+    return false
+  }
+})
+
+/**
  * A view plugin that passes any transaction from the main view into the various
  * subviews.
  */

@@ -216,7 +216,9 @@ onUpdated(() => {
     loadDocument().catch(err => console.error(err))
   }
 
-  if (citationPicker.value === undefined && !currentEditor.hasFocus()) {
+  // NOTE: Focus inside the editor DOM (e.g., in a table cell editor) counts
+  // as focused. Otherwise this would pull the focus out of table cells.
+  if (citationPicker.value === undefined && !currentEditor.hasFocusWithin()) {
     currentEditor.focus()
   }
 })

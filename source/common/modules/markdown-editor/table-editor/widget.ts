@@ -18,7 +18,7 @@ import type { EditorState, Range } from '@codemirror/state'
 import type { Rect, DecorationSet } from '@codemirror/view'
 import { WidgetType, EditorView, Decoration } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import type { TableRow, Table, TableCell } from '../../markdown-utils/markdown-ast'
+import type { TableRow, Table } from '../../markdown-utils/markdown-ast'
 import { parseTableNode } from '../../markdown-utils/markdown-ast/parse-table-node'
 import { nodeToHTML } from '../../markdown-utils/markdown-to-html'
 import { createSubviewForCell, hiddenSpanField } from './subview'
@@ -33,6 +33,7 @@ import { sanitizeHTML } from 'source/common/util/sanitize-html'
 import { getTableNodes } from './util/table-nodes'
 import makeValidUri from 'source/common/util/make-valid-uri'
 import { pathDirname } from 'source/common/util/renderer-path-polyfill'
+import { sourceOffsetFromPoint } from './util/cell-click-position'
 
 /**
  * This holds the last measured height of each rendered table to provide
@@ -199,7 +200,7 @@ export class TableWidget extends WidgetType {
   // This is the second secret to preventing scroll jumping-issues: Give
   // Codemirror approximate pixel positions of a position its requesting within
   // the table widget.
-  coordsAt (dom: HTMLElement, pos: number, _side: number): Rect | null {
+  coordsAt (dom: HTMLElement, pos: number, side: number): Rect | null {
     // We use this helper function to help Codemirror determine the exact, pixel
     // perfect position of a given position inside our table so that it can
     // correctly calculate viewpoint positions where necessary.
@@ -214,8 +215,6 @@ export class TableWidget extends WidgetType {
 
     const realPos = pos + this.node.from // NOTE that `pos` is only an offset.
 
-    // NOTE: This code ignores the "side" parameter. Also, it ignores the offset
-    // into the table cell itself.
     for (const cell of cells) {
       const { from, to, td } = cell
       if ((from <= realPos && to >= realPos) || realPos < from) {
@@ -223,12 +222,19 @@ export class TableWidget extends WidgetType {
         // previous cell (but before this one), or in the leading formatting
         // characters of the table. In any case, report back the correct pixel
         // position of this cell
-        const content = td.querySelector('.content')
+        const content = td.querySelector<HTMLElement>('.content')
         if (content !== null) {
+          // If the cell is being edited, its subview knows the exact position.
+          const subviewRect = coordsInSubview(content, realPos, side)
+          if (subviewRect !== null) {
+            return subviewRect
+          }
+
+          // Otherwise, report the start of the cell's first line of text.
+          // NOTE: The rect must not span the entire cell, since the main view
+          // draws its cursor with this height whenever it has focus.
           // Found via https://github.com/codemirror/view/blob/45268f0eb62d1c6a0d70952ebdeb2e5ac898109d/src/dom.ts#L89
-          // This seems to improve the situation marginally.
-          const { left, top, bottom } = content.getBoundingClientRect()
-          return { left, right: left, top, bottom }
+          return firstLineStart(content)
         } else {
           console.warn('[TableEditor] Cannot provide accurate client rect: no `.content`-element found in table cell.')
           return td.getBoundingClientRect()
@@ -398,14 +404,36 @@ function updateRow (
       // time around (see below).
       td.addEventListener('mousedown', (event) => {
         if (contentWrapper.classList.contains('editing')) {
-          // There is already a subview inside this cell to handle selections.
+          const subview = EditorView.findFromDOM(contentWrapper)
+          if (subview === null || subview.dom.contains(event.target as Node|null)) {
+            // There is already a subview inside this cell to handle selections.
+            return
+          }
+
+          // The click hit the cell, but not the subview (e.g., the padding
+          // below the text in a row that is taller than this cell's content).
+          // Without handling it here, the browser would move the focus away
+          // from the subview, so we move the cursor to the closest position.
+          if (event.button !== 0) {
+            return
+          }
+
+          event.preventDefault()
+          event.stopPropagation()
+          // Clicks above or below the text should go to the first or last line
+          // of text instead of the start or end of the document.
+          const { top, bottom } = subview.contentDOM.getBoundingClientRect()
+          const y = Math.max(top + 1, Math.min(event.clientY, bottom - 1))
+          const pos = subview.posAtCoords({ x: event.clientX, y }, false)
+          subview.dispatch({ selection: { anchor: pos } })
+          subview.focus()
           return
         }
 
         event.preventDefault()
         event.stopPropagation()
 
-        setSelectionToCell(td, cell, view)
+        setSelectionToCell(td, contentWrapper, view, event)
       })
 
       td.addEventListener('contextmenu', (event) => {
@@ -420,7 +448,7 @@ function updateRow (
         const subview = EditorView.findFromDOM(td)
 
         if (subview === null) {
-          setSelectionToCell(td, cell, view)
+          setSelectionToCell(td, contentWrapper, view, event)
         }
 
         displayTableContextMenu(event, view, subview ?? view)
@@ -541,133 +569,90 @@ function updateRow (
 
 /**
  * Sets the selection into a targeted cell in preparation for instantiating a
- * table editor here. This utility function attempts to set the cursor position
- * as close as possible to the actual mouse cursor click coordinates.
+ * table editor here. The cursor is placed at the position in the Markdown
+ * source that corresponds to where the user clicked into the rendered cell.
  *
- * @param   {HTMLTableCellElement}  td    The table cell element
- * @param   {TableCell}             cell  The table cell contents
- * @param   {EditorView}            view  The editor view
+ * @param   {HTMLTableCellElement}  td       The table cell element
+ * @param   {HTMLDivElement}        content  The cell's content wrapper
+ * @param   {EditorView}            view     The editor view
+ * @param   {MouseEvent}            event    The mouse event
  */
-function setSelectionToCell (td: HTMLTableCellElement, cell: TableCell, view: EditorView): void {
-  const from = parseInt(td.dataset.cellFrom ?? '0', 10)
+function setSelectionToCell (td: HTMLTableCellElement, content: HTMLDivElement, view: EditorView, event: MouseEvent): void {
+  // NOTE: Do not use `cell` from the closure here, since its offsets and
+  // contents may be outdated. The dataset is updated on every table update.
+  const cellFrom = parseInt(td.dataset.cellFrom ?? '0', 10)
   const cellTo = parseInt(td.dataset.cellTo ?? '0', 10)
-  const selection = getSelection()
-  const textOffset = selection?.focusOffset ?? 0
-  const nodeOffset = estimateNodeOffset(selection?.anchorNode ?? td, td, cell.textContent)
-  view.dispatch({ selection: { anchor: Math.min(from + nodeOffset + textOffset, cellTo) } })
+  const source = view.state.sliceDoc(cellFrom, cellTo)
+  const offset = sourceOffsetFromPoint(content, source, event.clientX, event.clientY)
+  const anchor = Math.max(cellFrom, Math.min(cellFrom + offset, cellTo))
+  view.dispatch({ selection: { anchor } })
 }
 
 /**
- * Estimates the offset of the provided `anchorNode` within a table cell element
- * in terms of Markdown source code that may have been used to generate the DOM
- * tree. NOTE: This is merely an estimation, since the function is only used to
- * roughly place the cursor where it should be within the Markdown source. If
- * the substring is unique within `cellContent`, returns the precise beginning
- * of the node's value, so that the value returned from this function plus the
- * selection `focusOffset` are an exact substring (except there are too many
- * spaces in front of this table cell).
+ * If the provided cell content wrapper hosts a subview (i.e., the cell is
+ * being edited), returns the exact coordinates of `pos` in that subview.
  *
- * @param   {Node}                  anchorNode   The clicked node
- * @param   {HTMLTableCellElement}  td           The surrounding TD
- * @param   {string}                cellContent  The Markdown source
+ * @param   {HTMLElement}  content  The cell's content wrapper
+ * @param   {number}       pos      The (absolute) document position
+ * @param   {number}       side     The side the position should be on
  *
- * @return  {number}                             An estimated offset of
- *                                               `anchorNode` within `td`
+ * @return  {Rect|null}             The coordinates, or null if unavailable
  */
-function estimateNodeOffset (anchorNode: Node, td: HTMLTableCellElement, cellContent: string): number {
-  // BUG: Somehow this function returns numbers that are WAY too high, there is
-  // still some bug in here. I can reproduce this sometimes in empty cells/an
-  // empty table, but I couldn't find a specific pattern yet.
-  if (anchorNode === td || anchorNode.parentNode === td) {
-    // Clicked node was the target itself, but realistically this doesn't happen
-    return 0
+function coordsInSubview (content: HTMLElement, pos: number, side: number): Rect|null {
+  if (!content.classList.contains('editing')) {
+    return null
   }
 
-  // If the anchorNode is a text node, and the text content of that anchor is
-  // unique within the table cell's content, then we can calculate the correct
-  // offset and return that one.
-  if (anchorNode instanceof Text && anchorNode.nodeValue !== null) {
-    const firstIdx = cellContent.indexOf(anchorNode.nodeValue)
-    const lastIdx = cellContent.lastIndexOf(anchorNode.nodeValue)
-
-    if (firstIdx > -1 && firstIdx === lastIdx) { // --> Unique substring
-      return firstIdx
-    }
+  const subview = EditorView.findFromDOM(content)
+  const cellRange = subview?.state.field(hiddenSpanField, false)?.cellRange
+  if (subview === null || cellRange === undefined) {
+    return null
   }
 
-  // If we're here, the anchor's substring was not unique, so we have to instead
-  // use the DOM of the table cell's HTML sub tree to estimate the offset as
-  // good as possible.
-
-  let nodeOffset = 0
-  // Here we assume that we're somewhere in the td's sub-tree. We'll start
-  // navigating node by node backwards until we end up at the td.
-  let currentNode = anchorNode
-  while (currentNode !== td) {
-    if (currentNode.previousSibling !== null ) {
-      currentNode = currentNode.previousSibling
-    } else if (currentNode.parentNode !== null) {
-      currentNode = currentNode.parentNode
-      // The parentNode includes all the children we may have already went
-      // through so we have to immediately select the previous sibling of it.
-      if (currentNode.previousSibling === null) {
-        break // Shouldn't happen, but who knows
-      } else {
-        currentNode = currentNode.previousSibling
-      }
-    } else {
-      break // Something went wrong ...?
-    }
-
-    if (currentNode instanceof Text) {
-      // Simple text node -> offset increases by its nodeValue
-      nodeOffset += currentNode.nodeValue?.length ?? 0
-    } else if (currentNode instanceof Element) {
-      // Element node --> offset increases by its textContent as well as a rough
-      // formatting character estimation
-      nodeOffset += currentNode.textContent?.length ?? 0
-      nodeOffset += guessFormattingCharsFor(currentNode)
-    }
+  const [ from, to ] = cellRange
+  if (pos < from || pos > to || pos > subview.state.doc.length) {
+    return null
   }
 
-  return nodeOffset
+  try {
+    return subview.coordsAtPos(pos, side < 0 ? -1 : 1)
+  } catch (err: unknown) {
+    return null
+  }
 }
 
 /**
- * Takes an HTML element and estimates the possible number of formatting
- * characters needed to generate this HTML from some Markdown code. NOTE: This
- * excludes block elements as it is intended to serve as an estimator for
- * table cells in pipe tables which do not support block elements in their
- * content.
+ * Returns a caret-sized rect at the start of the first line of text within a
+ * rendered table cell.
  *
- * @param   {Element}  element  The element to estimate for
+ * @param   {HTMLElement}  content  The cell's content wrapper
  *
- * @return  {number}            A guess of how many formatting characters the
- *                              Markdown source used.
+ * @return  {Rect}                  The rect
  */
-function guessFormattingCharsFor (element: Element): number {
-  let chars = 0
+function firstLineStart (content: HTMLElement): Rect {
+  const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (node.nodeValue === null || node.nodeValue.trim() === '') {
+      continue
+    }
 
-  // This function should count anything that is not included in `textContent`
-
-  // Simple inlines
-  chars += element.querySelectorAll('strong').length * 4
-  chars += element.querySelectorAll('em').length * 2
-  chars += element.querySelectorAll('mark').length * 4
-
-  // Links and images have 4/5 formatting characters plus however long the href
-  // or src is.
-  for (const a of element.querySelectorAll('a')) {
-    chars += a.getAttribute('href')?.length ?? 0 + 4
-  }
-  for (const img of element.querySelectorAll('img')) {
-    chars += img.getAttribute('src')?.length ?? 0 + 5
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const rect = range.getClientRects()[0]
+    if (rect !== undefined && rect.height > 0) {
+      return { left: rect.left, right: rect.left, top: rect.top, bottom: rect.bottom }
+    }
   }
 
-  // NOTE: Headings and other block-level nodes are ignored because they can't
-  // occur in pipe tables. We may have to add that functionality later should it
-  // turn out that our guesses are way too bad. Because a few block level
-  // elements (such as lists etc.) can occur at least in grid tables.
-
-  return chars
+  // No text in the cell, so estimate the line from the cell's font metrics.
+  const { left, top, bottom } = content.getBoundingClientRect()
+  const style = getComputedStyle(content)
+  let lineHeight = parseFloat(style.lineHeight)
+  if (Number.isNaN(lineHeight)) {
+    const fontSize = parseFloat(style.fontSize)
+    lineHeight = Number.isNaN(fontSize) ? 20 : fontSize * 1.2
+  }
+  const lineTop = Math.min(bottom, top + (parseFloat(style.paddingTop) || 0))
+  const textLeft = left + (parseFloat(style.paddingLeft) || 0)
+  return { left: textLeft, right: textLeft, top: lineTop, bottom: Math.min(bottom, lineTop + lineHeight) }
 }
