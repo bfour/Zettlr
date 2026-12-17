@@ -26,7 +26,7 @@ import { insertCellLineBreak } from '../table-editor/cell-line-breaks'
 import { hiddenSpanField } from '../table-editor/subview'
 import { zettlrKeymap } from '.'
 import { type CustomEditorShortcut, type EditorShortcutName, getCustomShortcut } from './shortcuts'
-import { setAlignment } from '../table-editor/commands/tables'
+import { alignTables, setAlignment } from '../table-editor/commands/tables'
 import { configField } from '../util/configuration'
 import { acceptCitationCompletion } from '../autocomplete/citations'
 
@@ -102,6 +102,7 @@ export function tableEditorKeymap (mainView: EditorView, customShortcutMap: Cust
       { key: 'Mod-a', run: selectAllCommand, preventDefault: true },
       // Add a few more keyboard shortcuts.
       { key: 'Tab', run: _v => moveNextCell(mainView), shift: _v => movePrevCell(mainView) },
+      { key: sc('table-align'), run: onMain(alignTables), preventDefault: true },
       { key: sc('table-align-col-left'), run: _v => alignLeft(mainView), preventDefault: true },
       { key: sc('table-align-col-center'), run: _v => alignCenter(mainView), preventDefault: true },
       { key: sc('table-align-col-right'), run: _v => alignRight(mainView), preventDefault: true },

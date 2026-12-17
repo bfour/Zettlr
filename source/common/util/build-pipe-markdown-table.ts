@@ -13,80 +13,50 @@
  * END HEADER
  */
 
-/**
- * Calculates the maximum size (characters) of each column of a table AST
- *
- * @param   {string[][]}  ast  The AST
- *
- * @return  {number[]}       The maximum sizes for all columns
- */
-export default function calculateColSizes (ast: string[][]): number[] {
-  const numCols = ast[0].length
-  const sizes: number[] = Array(numCols).fill(0)
+export type PipeTableAlignment = 'center'|'left'|'right'|null
 
-  for (const row of ast) {
-    for (let idx = 0; idx < numCols; idx++) {
-      const cell = row[idx]
-
-      let cellLength = cell.length
-      if (cell.includes('\n')) {
-        // Multi-line cell -> take the longest of the containing rows
-        cellLength = Math.max(...cell.split('\n').map(x => x.length))
-      }
-
-      if (cellLength > sizes[idx]) {
-        sizes[idx] = cellLength
-      }
-    }
+/** The minimum width leaves room for the delimiter's dashes and alignment marks. */
+export function pipeTableColumnWidths (rows: string[][]): number[] {
+  const widths: number[] = Array(rows[0].length).fill(3)
+  for (const row of rows) {
+    row.forEach((cell, column) => {
+      widths[column] = Math.max(widths[column], cell.length)
+    })
   }
-
-  return sizes
+  return widths
 }
 
-export function buildPipeMarkdownTable (ast: string[][], colAlignment: Array<'center'|'left'|'right'|null>): string {
+export function pipeTableCellPadding (length: number, width: number, alignment: PipeTableAlignment): [string, string] {
+  const extra = width - length
+  const left = alignment === 'right' ? extra : alignment === 'center' ? Math.floor(extra / 2) : 0
+  return [ ' '.repeat(left + 1), ' '.repeat(extra - left + 1) ]
+}
+
+export function buildPipeTableDelimiter (widths: number[], alignment: PipeTableAlignment[]): string {
+  const cells = widths.map((width, column) => {
+    switch (alignment[column]) {
+      case 'left': return ':' + '-'.repeat(width - 1)
+      case 'right': return '-'.repeat(width - 1) + ':'
+      case 'center': return ':' + '-'.repeat(width - 2) + ':'
+      default: return '-'.repeat(width)
+    }
+  })
+  return `| ${cells.join(' | ')} |`
+}
+
+export function buildPipeMarkdownTable (ast: string[][], colAlignment: PipeTableAlignment[]): string {
   if (ast.length < 2) {
     throw new Error('Cannot build pipe table: Must have at least two rows.')
   }
 
-  // First, calculate the column sizes
-  const colSizes = calculateColSizes(ast)
-
-  // Then, build the table in a quick MapReduce fashion
+  const widths = pipeTableColumnWidths(ast)
   const rows = ast.map(row => {
-    const rowContents = row.map((cell, idx) => {
-      let pad = Math.max(colSizes[idx], 1)
-
-      switch (colAlignment[idx]) {
-        case 'left':
-          return cell.padEnd(pad, ' ')
-        case 'right':
-          return cell.padStart(pad, ' ')
-        case 'center':
-          pad = pad - cell.length
-          return ' '.repeat(Math.floor(pad/2)) + cell + ' '.repeat(Math.ceil(pad/2))
-        default:
-          return cell.padEnd(pad, ' ')
-      }
-    }).join(' | ')
-    return `| ${rowContents} |`
+    const cells = row.map((cell, column) => {
+      const [ before, after ] = pipeTableCellPadding(cell.length, widths[column], colAlignment[column])
+      return before + cell + after
+    })
+    return `|${cells.join('|')}|`
   })
-
-  // Finally, insert the required header row at index 2
-  const headerRowContents = colSizes.map((size, idx) => {
-    switch (colAlignment[idx]) {
-      case 'left':
-        return ':' + '-'.repeat(Math.max(size + 1, 2))
-      case 'right':
-        return '-'.repeat(Math.max(size + 1, 2)) + ':'
-      case 'center':
-        return ':' + '-'.repeat(Math.max(size, 1)) + ':'
-      default:
-        return '-'.repeat(Math.max(size + 2, 3))
-    }
-  }).join('|')
-
-  const headerRow = `|${headerRowContents}|`
-  rows.splice(1, 0, headerRow)
-
+  rows.splice(1, 0, buildPipeTableDelimiter(widths, colAlignment))
   return rows.join('\n')
 }

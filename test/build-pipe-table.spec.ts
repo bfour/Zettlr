@@ -26,9 +26,9 @@ const tableResults: string[] = []
 * TABLE ONE
 */
 tableResults.push(`\
-|   |   |
-|:--|:--|
-|   |   |`)
+|     |     |
+| :-- | :-- |
+|     |     |`)
 
 table.push({
   ast: [
@@ -42,10 +42,10 @@ table.push({
 * TABLE TWO
 */
 tableResults.push(`\
-|   |   |   |   |
-|:--|:--|:--|:--|
-|   |   |   |   |
-|   |   |   |   |`)
+|     |     |     |     |
+| :-- | :-- | :-- | :-- |
+|     |     |     |     |
+|     |     |     |     |`)
 
 table.push({
   ast: [
@@ -61,7 +61,7 @@ table.push({
 */
 tableResults.push(`\
 | Left   | Centered |  Right |
-|:-------|:--------:|-------:|
+| :----- | :------: | -----: |
 | Col. 1 |  Col. 2  | Col. 3 |`)
 
 table.push({
@@ -77,7 +77,7 @@ table.push({
 */
 tableResults.push(`\
 | One | Two | Three | Four | Five |
-|:----|-----|:-----:|------|-----:|
+| :-- | --- | :---: | ---- | ---: |
 | 1   | 2   |   3   | 4    |    5 |`)
 
 table.push({
@@ -88,7 +88,7 @@ table.push({
   colAlignments: [ 'left', null, 'center', null, 'right' ]
 })
 
-describe('TableEditor#buildGrid()', function () {
+describe('buildPipeMarkdownTable()', function () {
   for (let i = 0; i < table.length; i++) {
     it(`Should build test table ${i + 1} correctly`, function () {
       const { ast, colAlignments } = table[i]
