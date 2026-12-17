@@ -4,8 +4,11 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { applyHighlight, applyHighlightColor } from '../source/common/modules/markdown-editor/commands/markdown'
 import markdownParser from '../source/common/modules/markdown-editor/parser/markdown-parser'
+import { renderPandoc } from '../source/common/modules/markdown-editor/renderers/render-pandoc-div-span'
+import { formattingToolbar } from '../source/common/modules/markdown-editor/tooltips/formatting-toolbar'
 import { configField, configUpdateEffect } from '../source/common/modules/markdown-editor/util/configuration'
 import { md2html } from '../source/common/modules/markdown-utils'
+import { highlightPalette } from '../source/common/pandoc-util/highlight-colors'
 
 const yellow = '#ffdf8066'
 const blue = '#79bdff66'
@@ -47,24 +50,41 @@ describe('Highlight colors', () => {
     const from = prose.indexOf(inner)
     const editor = edit(prose, EditorSelection.single(from, from + inner.length))
 
-    assert.equal(applyHighlightColor(editor, yellow), true)
-    assert.equal(editor.state.doc.toString(), `Read [${inner}]{.mark style="background-color: ${yellow}"} carefully.`)
+    assert.equal(applyHighlightColor(editor, 'yellow'), true)
+    assert.equal(editor.state.doc.toString(), `Read [${inner}]{.mark color="yellow"} carefully.`)
     assert.equal(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to), inner)
   })
 
-  it('reuses the configured color for toolbar and keyboard highlights', () => {
+  for (const [ name, hex ] of Object.entries(highlightPalette)) {
+    it(`writes the name ${name} when the formatting toolbar marks a span`, () => {
+      view = new EditorView({
+        state: EditorState.create({
+          doc: 'text',
+          selection: EditorSelection.single(0, 4),
+          extensions: [ markdownParser(), configField, formattingToolbar ]
+        })
+      })
+      view.dispatch({ effects: configUpdateEffect.of({ highlightColor: hex, highlightFormatting: 'span' }) })
+      const button = view.dom.querySelector('button[title="Highlight"]')
+      assert.ok(button)
+      button.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+      assert.equal(view.state.sliceDoc(), `[text]{.mark color="${name}"}`)
+    })
+  }
+
+  it('writes the palette name when the toolbar or keyboard uses a saved palette hex value', () => {
     const editor = edit('first and second', EditorSelection.single(0, 5))
-    editor.dispatch({ effects: configUpdateEffect.of({ highlightColor: blue }) })
+    editor.dispatch({ effects: configUpdateEffect.of({ highlightColor: '#67bfff66' }) })
 
     assert.equal(applyHighlightColor(editor), true)
     const from = editor.state.doc.toString().indexOf('second')
     editor.dispatch({ selection: EditorSelection.single(from, from + 6) })
     assert.equal(applyHighlight(editor), true)
-    assert.equal(editor.state.doc.toString(), `[first]{.mark style="background-color: ${blue}"} and [second]{.mark style="background-color: ${blue}"}`)
+    assert.equal(editor.state.doc.toString(), '[first]{.mark color="blue"} and [second]{.mark color="blue"}')
 
     editor.dispatch({ effects: configUpdateEffect.of({ highlightColor: null }) })
     assert.equal(applyHighlightColor(editor), true)
-    assert.equal(editor.state.doc.toString(), `[first]{.mark style="background-color: ${blue}"} and ==second==`)
+    assert.equal(editor.state.doc.toString(), '[first]{.mark color="blue"} and ==second==')
   })
 
   it('recolors an existing highlight with only the highlighted text selected', () => {
@@ -139,6 +159,29 @@ describe('Highlight colors', () => {
     assert.equal(highlight?.querySelector('strong')?.textContent, 'one passage')
   })
 
+  it('uses the same named color in the editor and HTML conversion', async () => {
+    const source = '[marked]{.mark color="green"}'
+    view = new EditorView({
+      state: EditorState.create({
+        doc: source,
+        selection: EditorSelection.single(3),
+        extensions: [ markdownParser(), renderPandoc ]
+      })
+    })
+    const swatch = document.createElement('span')
+    swatch.style.backgroundColor = highlightPalette.green
+    assert.equal(view.contentDOM.querySelector<HTMLElement>('.mark')?.style.backgroundColor, swatch.style.backgroundColor)
+
+    const result = await md2html(source + ' [ordinary]{.custom color="green"}', {
+      zknLinkFormat: 'link|title',
+      onCitation: () => undefined
+    })
+    const template = document.createElement('template')
+    template.innerHTML = result
+    assert.equal(template.content.querySelector('.mark')?.getAttribute('style'), `background-color: ${highlightPalette.green}`)
+    assert.equal(template.content.querySelector('.custom')?.hasAttribute('style'), false)
+  })
+
   it('keeps the paragraph break when a selection spans two paragraphs', () => {
     const source = 'First paragraph.\n\nSecond paragraph.'
     const editor = edit(source, EditorSelection.single(0, source.length))
@@ -151,13 +194,13 @@ describe('Highlight colors', () => {
   })
 
   it('recolors part of a highlight without nesting the new color inside the old one', () => {
-    const source = `a [one two]{.mark style="background-color: ${yellow}"} b`
+    const source = 'a [one two]{.mark color="yellow"} b'
     const editor = edit(source, EditorSelection.single(3, 6))
 
-    assert.equal(applyHighlightColor(editor, blue), true)
+    assert.equal(applyHighlightColor(editor, 'blue'), true)
     assert.equal(
       editor.state.doc.toString(),
-      `a [one]{.mark style="background-color: ${blue}"} [two]{.mark style="background-color: ${yellow}"} b`
+      'a [one]{.mark color="blue"} [two]{.mark color="yellow"} b'
     )
     assert.equal(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to), 'one')
   })

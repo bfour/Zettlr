@@ -179,6 +179,7 @@ import localiseNumber from '@common/util/localise-number'
 import generateId from '@common/util/generate-id'
 import { cmShortcutToElectron } from '@common/util/shortcuts'
 import { getCustomShortcut } from '@common/modules/markdown-editor/keymaps/shortcuts'
+import { highlightColorName, highlightPalette, type HighlightColorName } from '@common/pandoc-util/highlight-colors'
 import {
   nextTick,
   ref,
@@ -363,6 +364,11 @@ const limitColumnWidth = computed(() => configStore.config.display.limitColumnWi
 const activeFile = computed(() => documentTreeStore.lastLeafActiveFile)
 const hasActiveMarkdownFile = computed(() => activeFile.value !== undefined && hasMarkdownExt(activeFile.value.path))
 const highlightColor = computed(() => configStore.config.editor.highlightColor ?? null)
+const highlightIndicatorColor = computed(() => {
+  const name = highlightColorName(highlightColor.value)
+  const color = name === undefined ? highlightColor.value : highlightPalette[name]
+  return color?.slice(0, 7) ?? '#e1bf28'
+})
 const quartoRendering = ref(false)
 let quartoRequest = 0
 let quartoRefreshTimer: ReturnType<typeof setTimeout>|undefined
@@ -653,7 +659,7 @@ const toolbarControls = computed<ToolbarControl[]>(() => {
       id: 'markdownHighlight',
       title: editorShortcutTitle(trans('Highlight'), 'md-highlight'),
       icon: 'highlighter',
-      indicatorColor: highlightColor.value?.slice(0, 7) ?? '#e1bf28',
+      indicatorColor: highlightIndicatorColor.value,
       visible: hasActiveMarkdownFile.value
     },
     {
@@ -1093,7 +1099,7 @@ function handleClick (clickedID?: string): void {
   }
 }
 
-function setHighlightColor (color: string|null): void {
+function setHighlightColor (color: HighlightColorName|null): void {
   configStore.setConfigValue('editor.highlightColor', color)
   showHighlightPopover.value = false
   highlightColorButton.value?.focus()

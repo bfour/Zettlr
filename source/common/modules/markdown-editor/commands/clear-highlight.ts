@@ -3,6 +3,7 @@ import type { EditorState, SelectionRange } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { formatPandocAttributes, parsePandocAttributes } from 'source/common/pandoc-util/parse-pandoc-attributes'
+import { namedHighlightStyle } from 'source/common/pandoc-util/highlight-colors'
 import { isColoredHighlightStyle, isHighlightBoundary } from '../util/highlight-style'
 
 interface Span {
@@ -42,7 +43,7 @@ function readHighlight (state: EditorState, node: SyntaxNode): Highlight|undefin
   if (attributes === null) {
     return undefined
   }
-  const { classes = [], id, properties: { style, ...properties } = {} } = parsePandocAttributes(state.sliceDoc(attributes.from, attributes.to))
+  const { classes = [], id, properties: { style, color, ...properties } = {} } = parsePandocAttributes(state.sliceDoc(attributes.from, attributes.to))
   if (!classes.includes('mark')) {
     return undefined
   }
@@ -64,6 +65,14 @@ function readHighlight (state: EditorState, node: SyntaxNode): Highlight|undefin
   }
 
   const retainedClasses = classes.filter(className => className !== 'mark')
+  const highlightProperties: Record<string, string> = {}
+  if (color !== undefined) {
+    const destination = namedHighlightStyle(color) === undefined ? properties : highlightProperties
+    destination.color = color
+  }
+  if (highlightStyle !== undefined) {
+    highlightProperties.style = highlightStyle
+  }
   if (retainedStyle !== undefined) {
     properties.style = retainedStyle
   }
@@ -74,7 +83,7 @@ function readHighlight (state: EditorState, node: SyntaxNode): Highlight|undefin
   })
   const highlightAttributes = formatPandocAttributes({
     classes: ['mark'],
-    properties: highlightStyle === undefined ? undefined : { style: highlightStyle }
+    properties: Object.keys(highlightProperties).length > 0 ? highlightProperties : undefined
   })
 
   return {

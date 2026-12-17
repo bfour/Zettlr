@@ -84,7 +84,7 @@ describe('Clear highlight', () => {
   })
 
   it('preserves a span ID, unrelated classes and attributes', () => {
-    const source = '[**marked**]{#anchor .mark .custom lang=en style="background-color: #79bdff66"}'
+    const source = '[**marked**]{#anchor .mark .custom lang=en color="blue"}'
     const editor = edit(source, EditorSelection.single(0, source.length))
 
     assert.equal(clearHighlight(editor), true)

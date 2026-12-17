@@ -33,6 +33,7 @@ import { type PandocProfileMetadata } from '@providers/assets'
 import type ConfigProvider from '@providers/config'
 import { enableExtension, parseReaderWriter, readerWriterToString } from '@common/pandoc-util/parse-reader-writer'
 import { supportsExtension } from 'source/common/pandoc-util/pandoc-extensions'
+import { highlightPalette } from '@common/pandoc-util/highlight-colors'
 
 /**
  * This function returns faux metadata for the custom export formats the
@@ -247,6 +248,7 @@ async function writeDefaults (
 
   defaults.metadata.zettlr.strip_tags = stripTags
   defaults.metadata.zettlr.strip_links = stripLinks
+  defaults.metadata.zettlr.highlight_colors = highlightPalette
 
   // Potentially override allowed defaults properties
   if (defaultsOverride?.title !== undefined) {

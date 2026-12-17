@@ -10,17 +10,17 @@
       <div class="highlight-colors">
         <button
           v-for="option in colors"
-          v-bind:key="option.label"
+          v-bind:key="option.name ?? 'default'"
           type="button"
-          v-bind:aria-pressed="selectedColor === option.color"
-          v-on:click="emit('select', option.color)"
+          v-bind:aria-pressed="selectedColor === option.name"
+          v-on:click="emit('select', option.name)"
         >
           <span
             class="highlight-swatch"
-            v-bind:style="{ '--swatch-color': option.color ?? undefined }"
+            v-bind:style="{ '--swatch-color': option.name === null ? undefined : highlightPalette[option.name] }"
             aria-hidden="true"
           >
-            <cds-icon v-if="selectedColor === option.color" shape="check"></cds-icon>
+            <cds-icon v-if="selectedColor === option.name" shape="check"></cds-icon>
           </span>
           {{ option.label }}
         </button>
@@ -35,6 +35,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { trans } from '@common/i18n-renderer'
+import { highlightColorName, highlightPalette, type HighlightColorName } from '@common/pandoc-util/highlight-colors'
 import PopoverWrapper from '@common/vue/PopoverWrapper.vue'
 
 const props = defineProps<{
@@ -43,21 +44,21 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'select', color: string|null): void
+  (e: 'select', color: HighlightColorName|null): void
   (e: 'clear'): void
   (e: 'close'): void
 }>()
 
-const selectedColor = computed(() => props.color?.toLowerCase() ?? null)
+const selectedColor = computed(() => props.color === null ? null : highlightColorName(props.color))
 const picker = ref<HTMLElement|null>(null)
 
-const colors = [
-  { label: trans('Default'), color: null },
-  { label: trans('Yellow'), color: '#ffcd3666' },
-  { label: trans('Green'), color: '#65d68a66' },
-  { label: trans('Blue'), color: '#67bfff66' },
-  { label: trans('Pink'), color: '#ff83b466' },
-  { label: trans('Purple'), color: '#ba9fff66' }
+const colors: Array<{ label: string, name: HighlightColorName|null }> = [
+  { label: trans('Default'), name: null },
+  { label: trans('Yellow'), name: 'yellow' },
+  { label: trans('Green'), name: 'green' },
+  { label: trans('Blue'), name: 'blue' },
+  { label: trans('Pink'), name: 'pink' },
+  { label: trans('Purple'), name: 'purple' }
 ]
 
 onMounted(() => {
