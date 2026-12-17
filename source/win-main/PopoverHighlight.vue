@@ -53,8 +53,8 @@ const selectedColor = computed(() => props.color === null ? null : highlightColo
 const picker = ref<HTMLElement|null>(null)
 
 const colors: Array<{ label: string, name: HighlightColorName|null }> = [
-  { label: trans('Default'), name: null },
-  { label: trans('Yellow'), name: 'yellow' },
+  { label: trans('Yellow (default)'), name: null },
+  { label: trans('Orange'), name: 'orange' },
   { label: trans('Green'), name: 'green' },
   { label: trans('Blue'), name: 'blue' },
   { label: trans('Pink'), name: 'pink' },

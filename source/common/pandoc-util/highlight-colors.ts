@@ -1,6 +1,6 @@
 /** The colors offered by the highlight picker, stored by name in Markdown. */
 export const highlightPalette = {
-  yellow: '#ffcd3666',
+  orange: '#ffcd3666',
   green: '#65d68a66',
   blue: '#67bfff66',
   pink: '#ff83b466',
