@@ -20,6 +20,7 @@ import { formatPandocAttributes, type ParsedPandocAttributes } from 'source/comm
 import { indentMore } from '@codemirror/commands'
 import { nodeInSelection } from '../util/node-in-selection'
 import { isColoredHighlightStyle, isHighlightBoundary } from '../util/highlight-style'
+import { highlightColorName } from 'source/common/pandoc-util/highlight-colors'
 import { highlightClearChanges } from './clear-highlight'
 
 /**
@@ -406,7 +407,7 @@ export function applyHighlight (target: EditorView): boolean {
 }
 
 /**
- * Apply a chosen colour using an HTML-compatible Pandoc span. Any highlight
+ * Apply a chosen colour using a Pandoc span. Any highlight
  * within the selection is cleared first, so that recolouring replaces existing
  * highlights instead of nesting them (where the inner colour would win).
  */
@@ -414,7 +415,8 @@ export function applyHighlightColor (
   view: EditorView,
   color = view.state.field(configField, false)?.highlightColor ?? undefined
 ): boolean {
-  const style = color === undefined ? undefined : `background-color: ${color}`
+  const name = highlightColorName(color)
+  const style = color === undefined || name !== undefined ? undefined : `background-color: ${color}`
   if (view.state.readOnly || !viewContainsMarkdown(view) || (style !== undefined && !isColoredHighlightStyle(style))) {
     return false
   }
@@ -422,7 +424,7 @@ export function applyHighlightColor (
   const defaultMarkup = view.state.field(configField, false)?.highlightFormatting ?? '=='
   const attributes = formatPandocAttributes({
     classes: ['mark'],
-    properties: style === undefined ? undefined : { style }
+    properties: name !== undefined ? { color: name } : style === undefined ? undefined : { style }
   })
 
   // First remove existing highlights within the selection. Clearing a

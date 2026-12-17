@@ -26,6 +26,7 @@ import type { CitationNode, ASTNode, GenericNode, FootnoteRef } from './markdown
 import { type MarkdownParserConfig } from '../markdown-editor/parser/markdown-parser'
 import _ from 'underscore'
 import { katexToHTML } from '@common/util/mathtex-to-html'
+import { namedHighlightStyle } from '@common/pandoc-util/highlight-colors'
 
 /**
  * Represents an HTML tag. This is a purposefully shallow representation
@@ -332,7 +333,15 @@ export function nodeToHTML (node: ASTNode|ASTNode[], options: MD2HTMLOptions, in
     const attr = renderNodeAttributes(node)
     return `${node.whitespaceBefore}<div${attr}>${nodeToHTML(node.children, options, indent)}</div>`
   } else if (node.type === 'PandocSpan') {
-    const attr = renderNodeAttributes(node)
+    const { class: classes, color, style } = node.attributes
+    const classNames = typeof classes === 'string' ? classes.split(/\s+/) : classes ?? []
+    const namedStyle = classNames.includes('mark')
+      ? namedHighlightStyle(typeof color === 'string' ? color : color?.at(-1), typeof style === 'string' ? style : style?.at(-1))
+      : undefined
+    const attr = renderNodeAttributes(namedStyle === undefined ? node : {
+      ...node,
+      attributes: { ...node.attributes, style: namedStyle }
+    })
     return `${node.whitespaceBefore}<span${attr}>${nodeToHTML(node.children, options, indent)}</span>`
   } else if (node.type === 'Admonition') {
     const attr = renderNodeAttributes(node)

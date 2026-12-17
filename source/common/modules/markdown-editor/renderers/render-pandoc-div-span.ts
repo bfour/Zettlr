@@ -19,6 +19,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { Range, RangeSet } from '@codemirror/state'
 import { BlockWrapper, Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { parsePandocAttributes } from 'source/common/pandoc-util/parse-pandoc-attributes'
+import { namedHighlightStyle } from 'source/common/pandoc-util/highlight-colors'
 import { rangeInSelection } from '../util/range-in-selection'
 import { isColoredHighlightStyle } from '../util/highlight-style'
 import { configField } from '../util/configuration'
@@ -62,7 +63,10 @@ function createSpanDecorations (view: EditorView): RangeSet<Decoration> {
         const attributes = parsePandocAttributes(view.state.sliceDoc(attrs.from, attrs.to))
         const classes = attributes.classes ?? []
         const id = attributes.id ?? ''
-        const hasHighlightColor = classes.includes('mark') && isColoredHighlightStyle(attributes.properties?.style)
+        const properties = attributes.properties ?? {}
+        const isHighlight = classes.includes('mark')
+        const namedStyle = isHighlight ? namedHighlightStyle(properties.color, properties.style) : undefined
+        const hasHighlightColor = isHighlight && (namedStyle !== undefined || isColoredHighlightStyle(properties.style))
         if (!hasHighlightColor && rangeInSelection(view.state.selection, node.from, node.to, includeAdjacent)) {
           return
         }
@@ -71,7 +75,8 @@ function createSpanDecorations (view: EditorView): RangeSet<Decoration> {
           attributes: {
             id,
             class: classes.join(' '),
-            ...attributes.properties,
+            ...properties,
+            ...(namedStyle !== undefined ? { style: namedStyle } : {}),
           },
         })
 
