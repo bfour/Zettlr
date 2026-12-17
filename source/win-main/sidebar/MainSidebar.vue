@@ -11,7 +11,7 @@
     <!-- Now the tab containers -->
     <div id="sidebar-tab-container">
       <ToCTab
-        v-show="currentTab === 'toc'"
+        v-if="currentTab === 'toc'"
         v-on:move-section="emit('move-section', $event)"
         v-on:jump-to-line="emit('jump-to-line', $event)"
       ></ToCTab>
@@ -25,7 +25,16 @@
         v-on:open-file="emit('quarto-open', $event, 1)"
         v-on:jump-to-line="(path, line) => emit('quarto-open', path, line)"
         v-on:render="emit('quarto-render')"
-      ></QuartoTab>
+      >
+        <template #chapter-outline>
+          <ToCTab
+            v-if="currentTab === 'quarto'"
+            embedded
+            v-on:move-section="emit('move-section', $event)"
+            v-on:jump-to-line="emit('jump-to-line', $event)"
+          ></ToCTab>
+        </template>
+      </QuartoTab>
       <ReferencesTab v-show="currentTab === 'references'"></ReferencesTab>
       <RelatedFilesTab v-show="currentTab === 'relatedFiles'"></RelatedFilesTab>
       <OtherFilesTab v-show="currentTab === 'attachments'"></OtherFilesTab>

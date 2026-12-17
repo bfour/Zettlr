@@ -190,8 +190,7 @@ onBeforeUnmount(() => {
       windowStateStore.commentsByLeaf.delete(props.leafId)
     }
     props.persistentStateMap.set(props.file.path, currentEditor.persistentState)
-    // Clear out the table of contents before unmounting the component.
-    windowStateStore.tableOfContents = undefined
+    windowStateStore.outlinesByLeaf.delete(props.leafId)
     currentEditor.unmount()
   }
 })
@@ -209,6 +208,7 @@ onUpdated(() => {
   if (currentFilePath !== props.activeFile?.path) {
     citationPicker.value = undefined
     windowStateStore.citationAtCursorByLeaf.delete(props.leafId)
+    windowStateStore.outlinesByLeaf.delete(props.leafId)
     // File path has changed -> unmount and remount (duplicate code from
     // onMounted and onBeforeUnmount hooks).
     props.persistentStateMap.set(currentFilePath, currentEditor.persistentState)
@@ -548,7 +548,7 @@ async function getEditorFor (doc: string): Promise<MarkdownEditor> {
       updateQuartoSections()
       updateComments(editor)
       windowStateStore.activeDocumentInfo = currentEditor.documentInfo
-      windowStateStore.tableOfContents = currentEditor.tableOfContents
+      updateOutline(editor)
     }
   })
 
@@ -556,13 +556,14 @@ async function getEditorFor (doc: string): Promise<MarkdownEditor> {
     if (currentEditor === editor) {
       updateCitationAtCursor(editor)
       updateComments(editor)
-      windowStateStore.tableOfContents = currentEditor.tableOfContents
+      updateOutline(editor)
     }
   })
 
   editor.on('cursorActivity', () => {
     if (currentEditor === editor) {
       updateCitationAtCursor(editor)
+      updateOutline(editor)
     }
   })
 
@@ -580,13 +581,6 @@ async function getEditorFor (doc: string): Promise<MarkdownEditor> {
         windowId: props.windowId
       }
     } as DocumentManagerIPCAPI).catch(err => console.error(err))
-
-    // NOTE: The lastLeafId will be changed in the documentTreeStore in response
-    // to an event from main (DP_EVENTS.ACTIVE_FILE) which will be emitted as a
-    // result of our focus-leaf event above.
-    if (currentEditor === editor) {
-      windowStateStore.tableOfContents = currentEditor.tableOfContents
-    }
   })
 
   editor.on('zettelkasten-link', (linkContents: string) => {
@@ -648,6 +642,22 @@ async function loadDocument (): Promise<void> {
     }
   })
   currentEditor.projectInfo = updateProjectInfo()
+}
+
+function updateOutline (editor: MarkdownEditor): void {
+  const entries = editor.tableOfContents
+  const outlines = windowStateStore.outlinesByLeaf
+  if (entries === undefined) {
+    outlines.delete(props.leafId)
+    return
+  }
+
+  const { doc, selection } = editor.instance.state
+  const cursorLine = doc.lineAt(selection.main.head).number
+  const previous = outlines.get(props.leafId)
+  if (previous?.entries !== entries || previous.cursorLine !== cursorLine || previous.path !== editor.documentPath) {
+    outlines.set(props.leafId, { path: editor.documentPath, entries, cursorLine })
+  }
 }
 
 function updateCitationAtCursor (editor: MarkdownEditor): void {
