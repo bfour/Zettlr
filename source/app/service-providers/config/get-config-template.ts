@@ -545,7 +545,7 @@ export function getConfigTemplate (): ConfigOptions {
       iframeWhitelist: [ 'www.youtube.com', 'player.vimeo.com' ], // Contains a list of whitelisted iFrame prerendering domains
       allowedURIProtocols: [ 'http:', 'https:' ],
       checkForUpdates: true,
-      zoomBehavior: 'gui' // Used to determine what gets zoomed: The GUI or the editor
+      zoomBehavior: 'editor' // Used to determine what gets zoomed: The GUI or the editor
     },
     checkForBeta: false, // Should the user be notified of beta releases?
     displayToolbarButtons: {
