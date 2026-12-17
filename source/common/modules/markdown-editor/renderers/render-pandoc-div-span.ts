@@ -19,10 +19,21 @@ import { syntaxTree } from '@codemirror/language'
 import type { Range, RangeSet } from '@codemirror/state'
 import { BlockWrapper, Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { parsePandocAttributes } from 'source/common/pandoc-util/parse-pandoc-attributes'
-import { namedHighlightStyle } from 'source/common/pandoc-util/highlight-colors'
+import { highlightPalette, namedHighlightStyle } from 'source/common/pandoc-util/highlight-colors'
 import { rangeInSelection } from '../util/range-in-selection'
 import { isColoredHighlightStyle } from '../util/highlight-style'
 import { configField } from '../util/configuration'
+
+// Let CodeMirror switch the shade with the editor theme, independently of the app.
+const editorPalette = { ...highlightPalette, orange: 'var(--zettlr-highlight-orange)' }
+
+function highlightStyle (color?: string, style?: string): string|undefined {
+  // Older versions saved the palette swatch directly as inline CSS.
+  if (color === undefined && style?.toLowerCase() === `background-color: ${highlightPalette.orange}`) {
+    return `background-color: ${editorPalette.orange}`
+  }
+  return namedHighlightStyle(color, style, editorPalette)
+}
 
 function createSpanDecorations (view: EditorView): RangeSet<Decoration> {
   const ranges: Range<Decoration>[] = []
@@ -65,8 +76,8 @@ function createSpanDecorations (view: EditorView): RangeSet<Decoration> {
         const id = attributes.id ?? ''
         const properties = attributes.properties ?? {}
         const isHighlight = classes.includes('mark')
-        const namedStyle = isHighlight ? namedHighlightStyle(properties.color, properties.style) : undefined
-        const hasHighlightColor = isHighlight && (namedStyle !== undefined || isColoredHighlightStyle(properties.style))
+        const style = isHighlight ? highlightStyle(properties.color, properties.style) : undefined
+        const hasHighlightColor = isHighlight && (style !== undefined || isColoredHighlightStyle(properties.style))
         if (!hasHighlightColor && rangeInSelection(view.state.selection, node.from, node.to, includeAdjacent)) {
           return
         }
@@ -76,7 +87,7 @@ function createSpanDecorations (view: EditorView): RangeSet<Decoration> {
             id,
             class: classes.join(' '),
             ...properties,
-            ...(namedStyle !== undefined ? { style: namedStyle } : {}),
+            ...(style !== undefined ? { style } : {}),
           },
         })
 
@@ -214,9 +225,11 @@ export const renderPandoc = [
     // `.smallcaps` are used by pandoc spans
     '.cm-content .mark': {
       backgroundColor: '#ffff0080',
+      '--zettlr-highlight-orange': highlightPalette.orange,
     },
     '&dark .cm-content .mark': {
       backgroundColor: '#ffff0060',
+      '--zettlr-highlight-orange': '#ff99004d',
     },
     '.underline .cm-pandoc-span': {
       textDecoration: 'underline',
