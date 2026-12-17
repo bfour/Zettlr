@@ -50,8 +50,8 @@ describe('Highlight colors', () => {
     const from = prose.indexOf(inner)
     const editor = edit(prose, EditorSelection.single(from, from + inner.length))
 
-    assert.equal(applyHighlightColor(editor, 'yellow'), true)
-    assert.equal(editor.state.doc.toString(), `Read [${inner}]{.mark color="yellow"} carefully.`)
+    assert.equal(applyHighlightColor(editor, 'orange'), true)
+    assert.equal(editor.state.doc.toString(), `Read [${inner}]{.mark color="orange"} carefully.`)
     assert.equal(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to), inner)
   })
 
@@ -194,13 +194,13 @@ describe('Highlight colors', () => {
   })
 
   it('recolors part of a highlight without nesting the new color inside the old one', () => {
-    const source = 'a [one two]{.mark color="yellow"} b'
+    const source = 'a [one two]{.mark color="orange"} b'
     const editor = edit(source, EditorSelection.single(3, 6))
 
     assert.equal(applyHighlightColor(editor, 'blue'), true)
     assert.equal(
       editor.state.doc.toString(),
-      'a [one]{.mark color="blue"} [two]{.mark color="yellow"} b'
+      'a [one]{.mark color="blue"} [two]{.mark color="orange"} b'
     )
     assert.equal(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to), 'one')
   })
