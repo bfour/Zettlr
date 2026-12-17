@@ -33,6 +33,7 @@
             <span>{{ chapter.title || chapterPath(chapter.path) }}</span>
             <small v-if="chapter.title" class="quarto-detail">{{ chapterPath(chapter.path) }}</small>
           </button>
+          <slot v-if="chapter.path === props.activePath" name="chapter-outline"></slot>
         </li>
       </ol>
     </section>
