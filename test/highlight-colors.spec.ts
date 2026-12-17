@@ -5,6 +5,7 @@ import { EditorView } from '@codemirror/view'
 import { applyHighlight, applyHighlightColor } from '../source/common/modules/markdown-editor/commands/markdown'
 import markdownParser from '../source/common/modules/markdown-editor/parser/markdown-parser'
 import { renderPandoc } from '../source/common/modules/markdown-editor/renderers/render-pandoc-div-span'
+import { darkMode, darkModeEffect } from '../source/common/modules/markdown-editor/theme/dark-mode'
 import { formattingToolbar } from '../source/common/modules/markdown-editor/tooltips/formatting-toolbar'
 import { configField, configUpdateEffect } from '../source/common/modules/markdown-editor/util/configuration'
 import { md2html } from '../source/common/modules/markdown-utils'
@@ -157,6 +158,30 @@ describe('Highlight colors', () => {
     const highlight = template.content.querySelector('.mark')
     assert.equal(highlight?.getAttribute('style'), `background-color: ${blue}`)
     assert.equal(highlight?.querySelector('strong')?.textContent, 'one passage')
+  })
+
+  it('dims named and legacy orange highlights with the editor theme, preserving explicit overrides', () => {
+    const doc = [
+      '[new]{.mark color="orange"}',
+      '[old]{.mark style="background-color: #ffcd3666"}',
+      '[custom]{.mark color="orange" style="background-color: red"}'
+    ].join(' ')
+    view = new EditorView({
+      parent: document.body,
+      state: EditorState.create({ doc, extensions: [ markdownParser(), renderPandoc, darkMode() ] })
+    })
+
+    for (const dark of [ true, false ]) {
+      view.dispatch({ effects: darkModeEffect.of({ darkMode: dark }) })
+      const marks: NodeListOf<HTMLElement> = view.contentDOM.querySelectorAll('.mark')
+      const [ named, legacy, custom ] = marks
+      for (const mark of [ named, legacy ]) {
+        assert.equal(mark.style.backgroundColor, 'var(--zettlr-highlight-orange)')
+        assert.equal(window.getComputedStyle(mark).getPropertyValue('--zettlr-highlight-orange'), dark ? '#ff99004d' : highlightPalette.orange)
+      }
+      assert.equal(custom.style.backgroundColor, 'red')
+      assert.equal(view.state.sliceDoc(), doc)
+    }
   })
 
   it('uses the same named color in the editor and HTML conversion', async () => {

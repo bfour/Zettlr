@@ -18,12 +18,16 @@ export function highlightColorName (value: string|null|undefined): HighlightColo
 }
 
 /** Resolve a named span color while allowing explicit inline CSS to override it. */
-export function namedHighlightStyle (name: string|undefined, style?: string): string|undefined {
+export function namedHighlightStyle (
+  name: string|undefined,
+  style?: string,
+  palette: Record<HighlightColorName, string> = highlightPalette
+): string|undefined {
   const color = names.find(nameInPalette => nameInPalette === name?.toLowerCase())
   if (color === undefined) {
     return undefined
   }
 
-  const background = `background-color: ${highlightPalette[color]}`
+  const background = `background-color: ${palette[color]}`
   return style === undefined || style === '' ? background : `${background}; ${style}`
 }
