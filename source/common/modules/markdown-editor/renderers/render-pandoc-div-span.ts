@@ -229,7 +229,7 @@ export const renderPandoc = [
     },
     '&dark .cm-content .mark': {
       backgroundColor: '#ffff0060',
-      '--zettlr-highlight-orange': '#ff99004d',
+      '--zettlr-highlight-orange': '#d96b004d',
     },
     '.underline .cm-pandoc-span': {
       textDecoration: 'underline',

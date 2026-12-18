@@ -177,7 +177,7 @@ describe('Highlight colors', () => {
       const [ named, legacy, custom ] = marks
       for (const mark of [ named, legacy ]) {
         assert.equal(mark.style.backgroundColor, 'var(--zettlr-highlight-orange)')
-        assert.equal(window.getComputedStyle(mark).getPropertyValue('--zettlr-highlight-orange'), dark ? '#ff99004d' : highlightPalette.orange)
+        assert.equal(window.getComputedStyle(mark).getPropertyValue('--zettlr-highlight-orange'), dark ? '#d96b004d' : highlightPalette.orange)
       }
       assert.equal(custom.style.backgroundColor, 'red')
       assert.equal(view.state.sliceDoc(), doc)
