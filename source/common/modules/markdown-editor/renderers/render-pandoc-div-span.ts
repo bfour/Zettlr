@@ -19,7 +19,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { Range, RangeSet } from '@codemirror/state'
 import { BlockWrapper, Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { parsePandocAttributes } from 'source/common/pandoc-util/parse-pandoc-attributes'
-import { highlightPalette, namedHighlightStyle } from 'source/common/pandoc-util/highlight-colors'
+import { highlightColorName, highlightPalette, namedHighlightStyle } from 'source/common/pandoc-util/highlight-colors'
 import { rangeInSelection } from '../util/range-in-selection'
 import { isColoredHighlightStyle } from '../util/highlight-style'
 import { configField } from '../util/configuration'
@@ -28,9 +28,12 @@ import { configField } from '../util/configuration'
 const editorPalette = { ...highlightPalette, orange: 'var(--zettlr-highlight-orange)' }
 
 function highlightStyle (color?: string, style?: string): string|undefined {
-  // Older versions saved the palette swatch directly as inline CSS.
-  if (color === undefined && style?.toLowerCase() === `background-color: ${highlightPalette.orange}`) {
-    return `background-color: ${editorPalette.orange}`
+  // Preview standalone CSS color names and legacy swatches with the editor
+  // palette. Leave compound styles and explicit overrides to the author.
+  if (color === undefined && style !== undefined) {
+    const background = /^background-color\s*:\s*([^;\s]+)\s*;?$/i.exec(style.trim())
+    const name = highlightColorName(background?.[1])
+    return name === undefined ? undefined : `background-color: ${editorPalette[name]}`
   }
   return namedHighlightStyle(color, style, editorPalette)
 }
