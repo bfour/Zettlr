@@ -164,6 +164,7 @@ describe('Highlight colors', () => {
     const doc = [
       '[new]{.mark color="orange"}',
       '[old]{.mark style="background-color: #ffcd3666"}',
+      '[css]{.mark style="Background-Color:ORANGE;"}',
       '[custom]{.mark color="orange" style="background-color: red"}'
     ].join(' ')
     view = new EditorView({
@@ -174,8 +175,8 @@ describe('Highlight colors', () => {
     for (const dark of [ true, false ]) {
       view.dispatch({ effects: darkModeEffect.of({ darkMode: dark }) })
       const marks: NodeListOf<HTMLElement> = view.contentDOM.querySelectorAll('.mark')
-      const [ named, legacy, custom ] = marks
-      for (const mark of [ named, legacy ]) {
+      const [ named, legacy, css, custom ] = marks
+      for (const mark of [ named, legacy, css ]) {
         assert.equal(mark.style.backgroundColor, 'var(--zettlr-highlight-orange)')
         assert.equal(window.getComputedStyle(mark).getPropertyValue('--zettlr-highlight-orange'), dark ? '#d96b004d' : highlightPalette.orange)
       }
@@ -184,8 +185,24 @@ describe('Highlight colors', () => {
     }
   })
 
-  it('uses the same named color in the editor and HTML conversion', async () => {
-    const source = '[marked]{.mark color="green"}'
+  it('leaves custom CSS, inline overrides and non-highlight spans alone', () => {
+    const doc = [
+      'Text',
+      '[custom]{.mark style="background-color: seagreen"}',
+      '[mixed]{.mark style="background-color: green; color: white"}',
+      '[override]{.mark color="blue" style="background-color: green"}',
+      '[ordinary]{.custom style="background-color: green"}'
+    ].join(' ')
+    view = new EditorView({
+      state: EditorState.create({ doc, extensions: [ markdownParser(), renderPandoc ] })
+    })
+    const spans = view.contentDOM.querySelectorAll<HTMLElement>('.mark, .custom')
+    assert.deepEqual(Array.from(spans, span => span.style.backgroundColor), [ 'seagreen', 'green', 'green', 'green' ])
+    assert.equal(spans[1].style.color, 'white')
+  })
+
+  it('previews CSS and named green alike while preserving their distinct HTML styles', async () => {
+    const source = '[css]{.mark style="background-color: green"} [named]{.mark color="green"}'
     view = new EditorView({
       state: EditorState.create({
         doc: source,
@@ -195,7 +212,9 @@ describe('Highlight colors', () => {
     })
     const swatch = document.createElement('span')
     swatch.style.backgroundColor = highlightPalette.green
-    assert.equal(view.contentDOM.querySelector<HTMLElement>('.mark')?.style.backgroundColor, swatch.style.backgroundColor)
+    const marks = view.contentDOM.querySelectorAll<HTMLElement>('.mark')
+    assert.deepEqual(Array.from(marks, mark => mark.style.backgroundColor), [ swatch.style.backgroundColor, swatch.style.backgroundColor ])
+    assert.equal(view.state.sliceDoc(), source)
 
     const result = await md2html(source + ' [ordinary]{.custom color="green"}', {
       zknLinkFormat: 'link|title',
@@ -203,7 +222,9 @@ describe('Highlight colors', () => {
     })
     const template = document.createElement('template')
     template.innerHTML = result
-    assert.equal(template.content.querySelector('.mark')?.getAttribute('style'), `background-color: ${highlightPalette.green}`)
+    const [ css, named ] = template.content.querySelectorAll('.mark')
+    assert.equal(css.getAttribute('style'), 'background-color: green')
+    assert.equal(named.getAttribute('style'), `background-color: ${highlightPalette.green}`)
     assert.equal(template.content.querySelector('.custom')?.hasAttribute('style'), false)
   })
 
