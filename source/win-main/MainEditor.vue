@@ -928,7 +928,8 @@ function maybeHighlightSearchResults (): void {
 
 <style lang="css">
 .main-editor-wrapper {
-  --editor-inline-padding: 50px;
+  /* Scale with the editor pane, from 8px at 400px wide to 50px at 820px. */
+  --editor-inline-padding: clamp(8px, 10% - 32px, 50px);
   width: 100%;
   height: 100%;
   overflow-x: hidden;
