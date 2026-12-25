@@ -336,7 +336,9 @@ export default class MenuProvider extends ProviderContract {
       serializableItem.submenu = []
       // menuItem.submenu is a Menu instance containing items in this property
       for (let subItem of menuItem.submenu.items) {
-        serializableItem.submenu.push(this._makeItemSerializable(subItem))
+        if (subItem.visible) {
+          serializableItem.submenu.push(this._makeItemSerializable(subItem))
+        }
       }
     }
 
