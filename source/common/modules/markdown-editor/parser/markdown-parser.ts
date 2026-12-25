@@ -17,7 +17,7 @@
 import { customTags } from '../util/custom-tags'
 import {
   StreamLanguage,
-  type LanguageSupport,
+  LanguageSupport,
   type Language,
   type LanguageDescription,
   foldNodeProp
@@ -188,10 +188,17 @@ export interface MarkdownParserConfig {
 // that are capable of belonging to a selector
 // console.log([...new Set(codeLanguages.map(x => x.selectors).flat().join('').split(''))])
 
+// Extend CodeMirror's default pairs only for selections, so typing backticks
+// at a cursor still works for both inline code and fenced code blocks.
+const selectionPairs = { closeBrackets: { brackets: [ '(', '[', '{', "'", '"', '`' ] } }
+const wrapSelection = markdownLanguage.data.computeN(['selection'], state =>
+  state.selection.main.empty ? [] : [selectionPairs]
+)
+
 // This file returns a syntax extension that provides parsing and syntax
 // capabilities
 export default function markdownParser (config?: MarkdownParserConfig): LanguageSupport {
-  return markdown({
+  const md = markdown({
     base: markdownLanguage,
     codeLanguages: (infoString) => {
       // infostrings must start with the language and can be surrounded by curly
@@ -313,4 +320,5 @@ export default function markdownParser (config?: MarkdownParserConfig): Language
       ]
     }
   })
+  return new LanguageSupport(md.language, [ md.support, wrapSelection ])
 }
